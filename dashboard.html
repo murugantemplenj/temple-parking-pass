@@ -93,7 +93,8 @@ function render() {
     (e.spots ? ` · ${e.spots} parking spots` : '');
   $('#tPeople').textContent = e.people;
   $('#tCars').textContent = e.cars;
-  $('#tCarsLbl').textContent = e.spots ? `cars registered (of ${e.spots} spots)` : 'cars registered';
+  $('#tCarsLbl').textContent = (e.spots ? `cars registered (of ${e.spots} spots)` : 'cars registered') +
+    (e.cancelled ? ` · ${e.cancelled} cancelled` : '');
   $('#tPeopleIn').textContent = e.peopleIn;
   $('#tCarsIn').textContent = e.carsIn;
   renderRows();
@@ -110,21 +111,26 @@ function filtered() {
 function renderRows() {
   if (!data) return;
   const list = filtered();
-  $('#rows').innerHTML = list.length ? list.map((p, i) => `<tr>
-      <td>${i + 1}</td><td>${esc(p.name)}</td><td>${esc(fmtPhone(p.phone))}</td><td>${esc(p.email || '')}</td><td class="n">${p.people}</td>
+  const isCancelled = p => !p.people && !p.arrived;
+  $('#rows').innerHTML = list.length ? list.map((p, i) => `<tr${isCancelled(p) ? ' class="cancelled"' : ''}>
+      <td>${i + 1}</td><td>${esc(p.name)}</td><td>${esc(fmtPhone(p.phone))}</td><td>${esc(p.email || '')}</td>
+      <td class="n">${p.people}${p.was != null ? ` <span class="muted" title="Changed at the gate">(was ${p.was})</span>` : ''}</td>
       <td class="mono">${esc(fmtCode(p.code))}</td><td>${esc(p.registered)}</td>
-      <td>${p.arrived ? `<span class="pill in">✓ ${esc(p.arrived)}</span>` : '<span class="pill out">not yet</span>'}</td></tr>`).join('')
+      <td>${p.arrived ? `<span class="pill in">✓ ${esc(p.arrived)}</span>` : isCancelled(p) ? '<span class="pill cx">cancelled</span>' : '<span class="pill out">not yet</span>'}</td></tr>`).join('')
     : '<tr><td colspan="8" class="muted">No registrations yet.</td></tr>';
-  const ppl = list.reduce((a, p) => a + p.people, 0);
-  $('#count').textContent = `${list.length} car${list.length === 1 ? '' : 's'} · ${ppl} people` + ($('#q').value ? ' (filtered)' : '');
+  const active = list.filter(p => !isCancelled(p));
+  const ppl = active.reduce((a, p) => a + p.people, 0);
+  const cx = list.length - active.length;
+  $('#count').textContent = `${active.length} car${active.length === 1 ? '' : 's'} · ${ppl} people` + (cx ? ` · ${cx} cancelled` : '') + ($('#q').value ? ' (filtered)' : '');
 }
 
 $('#csv').onclick = () => {
   if (!data) return;
   const e = data.events.find(x => x.id === selected) || {};
   const cell = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
-  const lines = [['Name', 'Phone', 'Email', 'People', 'Code', 'Registered', 'Arrived'].map(cell).join(',')]
-    .concat((data.passes || []).map(p => [p.name, fmtPhone(p.phone), p.email || '', p.people, p.code, p.registered, p.arrived].map(cell).join(',')));
+  const lines = [['Name', 'Phone', 'Email', 'People', 'Registered People', 'Code', 'Registered', 'Arrived', 'Status'].map(cell).join(',')]
+    .concat((data.passes || []).map(p => [p.name, fmtPhone(p.phone), p.email || '', p.people, p.was != null ? p.was : p.people, p.code, p.registered, p.arrived,
+      p.arrived ? 'Arrived' : p.people ? 'Expected' : 'Cancelled'].map(cell).join(',')));
   const blob = new Blob([lines.join('\r\n')], { type: 'text/csv' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);

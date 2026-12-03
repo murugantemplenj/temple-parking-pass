@@ -40,13 +40,15 @@ function mockApi(action, d) {
     const ev = events.find(e => e.id === d.eventId); const phone = phoneOk(d.phone); const ppl = parseInt(d.people, 10);
     if (!d.name || d.name.trim().length < 2) return out({ ok: false, error: 'Please enter your name.' });
     if (!phone) return out({ ok: false, error: 'Please enter a valid 10-digit phone number.' });
-    if (!(ppl >= 1 && ppl <= 20)) return out({ ok: false, error: 'Number of people must be 1 to 20.' });
+    if (!(ppl >= 0 && ppl <= 20)) return out({ ok: false, error: 'Number of people must be 0 to 20.' });
     let p = db.passes.find(x => x.eventId === ev.id && x.phone === phone);
     const existing = !!p;
+    if (ppl === 0 && !p) return out({ ok: false, error: 'There is no pass for this event with this phone number, so there is nothing to cancel.' });
+    if (ppl === 0 && p.checkedIn) return out({ ok: false, error: 'This pass was already used at the gate, so it cannot be cancelled.' });
     if (!p) { p = { code: Array.from({ length: 6 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 31)]).join(''), eventId: ev.id, eventName: ev.name, date: ev.date, phone: phone, checkedIn: '' }; db.passes.push(p); }
     if (d.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(d.email.trim())) return out({ ok: false, error: 'Please check your email address (or leave it blank).' });
     p.name = d.name.trim(); p.people = ppl; if (d.email) p.email = d.email.trim().toLowerCase(); if (!existing) p.registered = new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); save();
-    return out({ ok: true, code: p.code, eventId: ev.id, eventName: ev.name, date: ev.date, dateLabel: label(ev.date), name: p.name, phone: phone, people: ppl, email: p.email || '', existing: existing, emailSent: false, emailNote: p.email ? 'Demo mode: no email sent.' : '' });
+    return out({ ok: true, code: p.code, eventId: ev.id, eventName: ev.name, date: ev.date, dateLabel: label(ev.date), name: p.name, phone: phone, people: ppl, email: p.email || '', existing: existing, cancelled: ppl === 0, emailSent: false, emailNote: p.email ? 'Demo mode: no email sent.' : '' });
   }
 
   if (action === 'checkin') {
@@ -54,21 +56,31 @@ function mockApi(action, d) {
     let p;
     if (d.phone) { const ph = phoneOk(d.phone); p = db.passes.find(x => x.phone === ph && x.date === today && !x.checkedIn) || db.passes.find(x => x.phone === ph && x.date === today); if (!p) return out({ ok: true, status: 'INVALID', message: 'No pass for TODAY with this phone number.' }); }
     else { let c = String(d.code || ''); const m = c.match(/[?&]c=([A-Za-z0-9-]+)/); if (m) c = m[1]; c = c.toUpperCase().replace(/[^A-Z0-9]/g, ''); p = db.passes.find(x => x.code === c); if (!p) return out({ ok: true, status: 'INVALID', message: 'Pass not found.' }); }
-    const info = { code: p.code, name: p.name, phone: p.phone, people: p.people, eventName: p.eventName, date: p.date, dateLabel: label(p.date) };
+    const info = { code: p.code, name: p.name, phone: p.phone, people: p.people, eventName: p.eventName, date: p.date, dateLabel: label(p.date), cancelled: !p.people };
     if (p.date !== today) return out(Object.assign({ ok: true, status: 'WRONG_DAY', message: 'This pass is for ' + info.dateLabel + ' (' + p.eventName + '), not today.' }, info));
     if (p.checkedIn) return out(Object.assign({ ok: true, status: 'USED', message: 'Already used at ' + p.checkedIn + '.' }, info));
     p.checkedIn = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); save();
     return out(Object.assign({ ok: true, status: 'OK', message: 'Allow parking' }, info));
   }
 
+  if (action === 'setpeople') {
+    if (String(d.pin) !== '246810') return out({ ok: false, status: 'PIN', error: 'Wrong volunteer PIN. (Demo PIN: 246810)' });
+    const n = parseInt(d.people, 10); if (!(n >= 1 && n <= 20)) return out({ ok: false, error: 'Number of people must be 1 to 20.' });
+    const p = db.passes.find(x => x.code === String(d.code || '').toUpperCase().replace(/[^A-Z0-9]/g, ''));
+    if (!p) return out({ ok: false, error: 'Pass not found.' });
+    if (p.date !== today) return out({ ok: false, error: 'This pass is not for today.' });
+    if (p.people !== n) { if (p.was == null) p.was = p.people; p.people = n; save(); }
+    return out({ ok: true, code: p.code, people: n });
+  }
+
   if (action === 'dashboard') {
     if (String(d.pin) !== '975310') return out({ ok: false, status: 'PIN', error: 'Wrong admin PIN. (Demo PIN: 975310)' });
     const list = events.map(e => {
-      const ps = db.passes.filter(p => p.eventId === e.id); const inn = ps.filter(p => p.checkedIn);
-      return { id: e.id, name: e.name, date: e.date, dateLabel: label(e.date), open: true, spots: e.spots, cars: ps.length, people: ps.reduce((a, p) => a + p.people, 0), carsIn: inn.length, peopleIn: inn.reduce((a, p) => a + p.people, 0) };
+      const all = db.passes.filter(p => p.eventId === e.id); const ps = all.filter(p => p.people || p.checkedIn); const inn = ps.filter(p => p.checkedIn);
+      return { id: e.id, name: e.name, date: e.date, dateLabel: label(e.date), open: true, spots: e.spots, cancelled: all.length - ps.length, cars: ps.length, people: ps.reduce((a, p) => a + p.people, 0), carsIn: inn.length, peopleIn: inn.reduce((a, p) => a + p.people, 0) };
     });
     const sel = list.some(e => e.id === d.eventId) ? d.eventId : list[0].id;
-    const passes = db.passes.filter(p => p.eventId === sel).map(p => ({ code: p.code, name: p.name, phone: p.phone, email: p.email || '', people: p.people, registered: p.registered || '', arrived: p.checkedIn || '' }));
+    const passes = db.passes.filter(p => p.eventId === sel).map(p => ({ code: p.code, name: p.name, phone: p.phone, email: p.email || '', people: p.people, was: p.was == null ? null : p.was, registered: p.registered || '', arrived: p.checkedIn || '' }));
     return out({ ok: true, today: today, updated: new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }), events: list, selected: sel, passes: passes });
   }
   return out({ ok: false, error: 'Unknown action' });

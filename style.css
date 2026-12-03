@@ -60,3 +60,8 @@ th:first-child, td:first-child { text-align: left; }
 .opt { font-weight: 400; color: var(--muted); font-size: 13px; }
 .emailed { margin-top: 10px; font-size: 14px; font-weight: 600; color: var(--ok); }
 .emailed.warn { color: var(--warn); }
+.pill.cx { background: #fde3e3; color: var(--bad); }
+.list tr.cancelled td { color: var(--muted); text-decoration: line-through; }
+.list tr.cancelled td:last-child { text-decoration: none; }
+.hint { font-size: 14px; color: var(--bad); font-weight: 600; margin-top: 8px; }
+.btn.danger { background: var(--bad); }

@@ -4,7 +4,9 @@
  *
  * Sheets (created by setup()):
  *   Events : Event ID | Event Name | Date (YYYY-MM-DD) | Open (YES/NO) | Parking Spots
- *   Passes : Code | Event ID | Event Name | Event Date | Name | Phone | People | Registered At | Checked In At | Email
+ *   Passes : Code | Event ID | Event Name | Event Date | Name | Phone | People | Registered At | Checked In At | Email | Registered People
+ *            People = 0 means the devotee cancelled. "Registered People" is filled only when a volunteer
+ *            changes the count at the gate (it keeps what the devotee had registered).
  *
  * Files in the Apps Script project: Code.gs (this file) and QR.gs (QR image generator for emails).
  */
@@ -29,7 +31,7 @@ function pin_(name) {
 const EVENTS_SHEET = 'Events';
 const PASSES_SHEET = 'Passes';
 const EVENT_HEADERS = ['Event ID', 'Event Name', 'Date (YYYY-MM-DD)', 'Open (YES/NO)', 'Parking Spots'];
-const PASS_HEADERS = ['Code', 'Event ID', 'Event Name', 'Event Date', 'Name', 'Phone', 'People', 'Registered At', 'Checked In At', 'Email'];
+const PASS_HEADERS = ['Code', 'Event ID', 'Event Name', 'Event Date', 'Name', 'Phone', 'People', 'Registered At', 'Checked In At', 'Email', 'Registered People'];
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O/1/I/L confusion
 const CODE_LEN = 6;
 
@@ -80,6 +82,7 @@ function doPost(e) {
       case 'events':    res = listOpenEvents_(); break;
       case 'register':  res = register_(req); break;
       case 'checkin':   res = checkIn_(req); break;
+      case 'setpeople': res = setPeople_(req); break;
       case 'dashboard': res = dashboard_(req); break;
       default:          res = { ok: false, error: 'Unknown action' };
     }
@@ -109,7 +112,7 @@ function register_(req) {
 
   if (name.length < 2) return fail_('Please enter your name.');
   if (!phone) return fail_('Please enter a valid 10-digit phone number.');
-  if (!(people >= 1 && people <= CONFIG.MAX_PEOPLE)) return fail_('Number of people must be 1 to ' + CONFIG.MAX_PEOPLE + '.');
+  if (!(people >= 0 && people <= CONFIG.MAX_PEOPLE)) return fail_('Number of people must be 0 to ' + CONFIG.MAX_PEOPLE + '.');
   if (emailRaw && !email) return fail_('Please check your email address (or leave it blank).');
 
   const evId = String(req.eventId || '').trim();
@@ -126,8 +129,10 @@ function register_(req) {
     const data = sh.getDataRange().getValues();
 
     // Same phone + same event = same car. Return the existing pass (and update name/people/email).
+    // People = 0 cancels the pass; registering again with 1+ people brings it back.
     for (let i = 1; i < data.length; i++) {
       if (String(data[i][1]) === ev.id && String(data[i][5]) === phone) {
+        if (people === 0 && data[i][8]) return fail_('This pass was already used at the gate, so it cannot be cancelled.');
         sh.getRange(i + 1, 5, 1, 3).setValues([[name, phone, people]]);
         if (email) sh.getRange(i + 1, 10).setValue(email);
         result = passResult_(String(data[i][0]), ev, name, phone, people, email || String(data[i][9] || ''), true);
@@ -136,6 +141,7 @@ function register_(req) {
     }
 
     if (!result) {
+      if (people === 0) return fail_('There is no pass for this event with this phone number, so there is nothing to cancel.');
       const used = {};
       for (let i = 1; i < data.length; i++) used[String(data[i][0])] = true;
       let code;
@@ -154,7 +160,7 @@ function register_(req) {
   if (result.email) {
     try {
       if (MailApp.getRemainingDailyQuota() > 0) {
-        sendPassEmail_(result);
+        if (result.cancelled) sendCancelEmail_(result); else sendPassEmail_(result);
         result.emailSent = true;
       } else {
         result.emailNote = 'Daily email limit reached — please screenshot your pass.';
@@ -201,7 +207,8 @@ function checkIn_(req) {
     const r = data[rowIdx];
     const info = {
       code: String(r[0]), name: String(r[4]), phone: String(r[5]), people: Number(r[6]) || 0,
-      eventName: String(r[2]), date: dateStr_(r[3]), dateLabel: prettyDate_(dateStr_(r[3]))
+      eventName: String(r[2]), date: dateStr_(r[3]), dateLabel: prettyDate_(dateStr_(r[3])),
+      cancelled: (Number(r[6]) || 0) === 0
     };
 
     if (info.date !== t) {
@@ -217,6 +224,37 @@ function checkIn_(req) {
   }
 }
 
+// Volunteer corrects the number of people at the gate (more or fewer than registered).
+function setPeople_(req) {
+  if (String(req.pin || '') !== pin_('VOLUNTEER_PIN')) {
+    return { ok: false, status: 'PIN', error: 'Wrong volunteer PIN.' };
+  }
+  const people = parseInt(req.people, 10);
+  if (!(people >= 1 && people <= CONFIG.MAX_PEOPLE)) return fail_('Number of people must be 1 to ' + CONFIG.MAX_PEOPLE + '.');
+  const code = cleanCode_(req.code);
+  if (!code) return fail_('Pass not found.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = sheet_(PASSES_SHEET);
+    const data = sh.getDataRange().getValues();
+    for (let i = 1; i < data.length; i++) {
+      if (String(data[i][0]) !== code) continue;
+      if (dateStr_(data[i][3]) !== today_()) return fail_('This pass is not for today.');
+      const old = Number(data[i][6]) || 0;
+      if (old !== people) {
+        sh.getRange(i + 1, 7).setValue(people);
+        // Keep what the devotee originally registered (only the first time it changes)
+        if (data[i][10] === '' || data[i][10] == null) sh.getRange(i + 1, 11).setValue(old);
+      }
+      return { ok: true, code: code, people: people };
+    }
+    return fail_('Pass not found.');
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function dashboard_(req) {
   if (String(req.pin || '') !== pin_('ADMIN_PIN')) {
     return { ok: false, status: 'PIN', error: 'Wrong admin PIN.' };
@@ -227,7 +265,7 @@ function dashboard_(req) {
   readEvents_().filter(e => e.date >= from).forEach(e => {
     stats[e.id] = {
       id: e.id, name: e.name, date: e.date, dateLabel: prettyDate_(e.date), open: e.open,
-      spots: e.spots, cars: 0, people: 0, carsIn: 0, peopleIn: 0
+      spots: e.spots, cars: 0, people: 0, carsIn: 0, peopleIn: 0, cancelled: 0
     };
   });
   const rows = sheet_(PASSES_SHEET).getDataRange().getValues().slice(1);
@@ -235,6 +273,7 @@ function dashboard_(req) {
     const s = stats[String(r[1])];
     if (!s) return;
     const p = Number(r[6]) || 0;
+    if (p === 0 && !r[8]) { s.cancelled++; return; } // cancelled by the devotee
     s.cars++; s.people += p;
     if (r[8]) { s.carsIn++; s.peopleIn += p; }
   });
@@ -248,6 +287,7 @@ function dashboard_(req) {
   }
   const passes = rows.filter(r => String(r[1]) === sel).map(r => ({
     code: String(r[0]), name: String(r[4]), phone: String(r[5]), people: Number(r[6]) || 0, email: String(r[9] || ''),
+    was: r[10] === '' || r[10] == null ? null : Number(r[10]),
     registered: r[7] instanceof Date ? Utilities.formatDate(r[7], CONFIG.TZ, 'MMM d, h:mm a') : String(r[7] || ''),
     arrived: r[8] ? fmtTime_(r[8]) : ''
   }));
@@ -276,7 +316,8 @@ function readEvents_() {
 function passResult_(code, ev, name, phone, people, email, existing) {
   return {
     ok: true, code: code, eventId: ev.id, eventName: ev.name, date: ev.date,
-    dateLabel: prettyDate_(ev.date), name: name, phone: phone, people: people, email: email, existing: existing
+    dateLabel: prettyDate_(ev.date), name: name, phone: phone, people: people, email: email, existing: existing,
+    cancelled: people === 0
   };
 }
 
@@ -348,7 +389,7 @@ function sendPassEmail_(p) {
     'Show this QR code to the parking volunteer when you arrive.<br>' +
     'Valid only on <b>' + htmlEsc_(p.dateLabel) + '</b> for <b>' + htmlEsc_(p.eventName) + '</b>.<br><br>' +
     'Plans changed? Register again at <a href="' + CONFIG.SITE_URL + '">' + CONFIG.SITE_URL.replace(/^https:\/\//, '') + '</a> ' +
-    'with the same phone number to update the number of people. You keep the same pass.</div>' +
+    'with the same phone number to change the number of people (choose 0 if you cannot come). You keep the same pass.</div>' +
     '</div></div></div>';
 
   const text = 'Parking Pass — ' + p.eventName + ', ' + p.dateLabel + '\n\n' +
@@ -362,6 +403,26 @@ function sendPassEmail_(p) {
     htmlBody: html,
     name: CONFIG.EMAIL_FROM_NAME,
     inlineImages: { qr: qrBlob }
+  });
+}
+
+function sendCancelEmail_(p) {
+  const html =
+    '<div style="font-family:Arial,Helvetica,sans-serif;background:#fff8ee;padding:20px 10px">' +
+    '<div style="max-width:420px;margin:0 auto;background:#fff;border:1px solid #ead9c4;border-radius:14px;padding:18px">' +
+    '<div style="font-size:20px;font-weight:800;color:#7a1f1f">Parking pass cancelled</div>' +
+    '<p style="font-size:15px">Your parking pass <b>' + htmlEsc_(p.code.slice(0, 3) + ' ' + p.code.slice(3)) + '</b> for <b>' +
+    htmlEsc_(p.eventName) + '</b> on <b>' + htmlEsc_(p.dateLabel) + '</b> is cancelled. Thank you for letting us know.</p>' +
+    '<p style="font-size:14px;color:#7a6a5f">Changed your mind? Register again at <a href="' + CONFIG.SITE_URL + '">' +
+    CONFIG.SITE_URL.replace(/^https:\/\//, '') + '</a> with the same phone number. You get the same pass back.</p>' +
+    '</div></div>';
+  MailApp.sendEmail({
+    to: p.email,
+    subject: 'Parking pass cancelled: ' + p.eventName + ' (' + p.dateLabel + ')',
+    body: 'Your parking pass for ' + p.eventName + ' on ' + p.dateLabel + ' is cancelled.\n\n' +
+      'Changed your mind? Register again at ' + CONFIG.SITE_URL + ' with the same phone number.',
+    htmlBody: html,
+    name: CONFIG.EMAIL_FROM_NAME
   });
 }
 

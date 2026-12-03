@@ -52,6 +52,7 @@ Add one row in the **Events** tab:
 - **Volunteers:** open `/parking/scan.html` → enter the PIN once (the phone remembers it) → Share → **Add to Home Screen**.
   - **Green** = allow parking. **Amber** = pass already used. **Red** = wrong day or not a valid pass.
   - **Lost or dead phone:** type the 6-character code or the phone number in the box below the camera.
+  - **More or fewer people in the car than registered:** on the green (or amber) screen, use **− / +** and tap **Update count**. The dashboard updates. The Sheet keeps the original number in **Registered People**.
 - **Arrivals without a pass:** put a poster at the entrance with a QR code linking to `register.html`. They register in 30 seconds, and the volunteer scans the new pass.
 - **Organizers and kitchen:** open `dashboard.html`. The big number at the top is people registered, so cook for that many. Below it is every registration (name, phone, people, code, arrived time), with search and **Download CSV**. It refreshes every minute.
 
@@ -59,6 +60,7 @@ Add one row in the **Events** tab:
 - **One pass = one car.** Registering again with the same phone for the same event returns the **same pass** and updates the number of people. People can use this to "find my pass" again.
 - **Passes work only on their event date.** A pass from a previous event shows red.
 - **Each pass can be checked in once.** A second scan shows "already used".
+- **Cancelling:** a devotee registers again with the same phone and chooses **0 people**. The pass then shows as *cancelled* on the dashboard and is not counted. Registering again with 1 or more people brings it back. A pass that was already scanned cannot be cancelled. If a cancelled car turns up anyway, the scanner lets it in and asks the volunteer to set the number of people.
 - **Passes are saved on the devotee's phone.** Reopening `register.html` shows "Your parking passes".
 
 ## Admin pages and PINs
@@ -73,5 +75,5 @@ Add one row in the **Events** tab:
 
 ## Changing the code later
 1. Paste the new `Code.gs` (and `QR.gs` if it changed) into Apps Script and save.
-2. If the update notes say so, run `setup` again (safe to repeat).
+2. If the update notes say so, run `setup` again (safe to repeat). (The Dec 2026 update adds the **Registered People** column. Run `setup` once.)
 3. **Deploy → Manage deployments → ✏️ → Version: New version → Deploy**. The URL stays the same.

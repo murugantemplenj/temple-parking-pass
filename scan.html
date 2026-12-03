@@ -20,6 +20,14 @@
   #result .msg { font-size: 20px; margin-bottom: 8px; }
   #result .det { font-size: 22px; font-weight: 700; white-space: pre-line; line-height: 1.4; }
   #result button { margin-top: 28px; background: #fff; color: #222; width: 80%; max-width: 320px; font-size: 22px; }
+  #adj { margin-top: 18px; background: rgba(0,0,0,.18); border-radius: 14px; padding: 12px 14px; width: 100%; max-width: 340px; }
+  #adj .lbl { font-size: 16px; font-weight: 700; margin-bottom: 8px; }
+  #adj .stepper { justify-content: center; }
+  #adj .stepper button { margin: 0; width: 64px; font-size: 30px; padding: 6px; background: #fff; color: #222; }
+  #adj .stepper input { width: 90px; flex: 0 0 90px; font-size: 30px; font-weight: 800; padding: 6px; }
+  #adj #adjSave { margin-top: 10px; width: 100%; max-width: none; font-size: 18px; background: #fff; color: #222; }
+  #adj #adjSave:disabled { opacity: .5; }
+  #adj .note { margin-top: 8px; font-size: 16px; font-weight: 700; min-height: 1.2em; }
   .row { display: flex; gap: 8px; } .row input { flex: 1; } .row button { background: var(--maroon); color: #fff; }
 </style>
 </head>
@@ -59,6 +67,16 @@
   <div class="head" id="rHead"></div>
   <div class="msg" id="rMsg"></div>
   <div class="det" id="rDet"></div>
+  <div id="adj" hidden>
+    <div class="lbl" id="adjLbl">People in the car</div>
+    <div class="stepper">
+      <button type="button" id="adjMinus" aria-label="Fewer">−</button>
+      <input id="adjN" type="number" inputmode="numeric" min="1" max="20">
+      <button type="button" id="adjPlus" aria-label="More">+</button>
+    </div>
+    <button type="button" id="adjSave" disabled>Update count</button>
+    <div class="note" id="adjNote"></div>
+  </div>
   <button id="next">Next car</button>
 </div>
 
@@ -111,7 +129,38 @@ function show(status, head, msg, det) {
   $('#rIcon').textContent = icons[status] || '';
   $('#rHead').textContent = head; $('#rMsg').textContent = msg || ''; $('#rDet').textContent = det || '';
   $('#next').hidden = status === 'WAIT';
+  $('#adj').hidden = true;
 }
+
+/* ---- volunteer changes the number of people at the gate ---- */
+let adjCode = '', adjSaved = 0;
+function showAdjust(r) {
+  adjCode = r.code; adjSaved = +r.people || 0;
+  $('#adjN').value = adjSaved || 1;
+  $('#adjLbl').textContent = r.cancelled ? 'Devotee had cancelled — how many people?' : 'Different number of people in the car?';
+  $('#adjNote').textContent = '';
+  $('#adj').hidden = false;
+  syncAdj();
+}
+function syncAdj() { $('#adjSave').disabled = +$('#adjN').value === adjSaved || !(+$('#adjN').value >= 1); }
+$('#adjMinus').onclick = () => { $('#adjN').value = Math.max(1, (+$('#adjN').value || 1) - 1); syncAdj(); };
+$('#adjPlus').onclick = () => { $('#adjN').value = Math.min(20, (+$('#adjN').value || 0) + 1); syncAdj(); };
+$('#adjN').oninput = syncAdj;
+$('#adjSave').onclick = async () => {
+  const n = +$('#adjN').value;
+  $('#adjSave').disabled = true; $('#adjNote').textContent = 'Saving…';
+  try {
+    const r = await api('setpeople', { pin: lsGet(PIN_KEY), code: adjCode, people: n });
+    if (r.status === 'PIN') { $('#result').hidden = true; busy = false; lsDel(PIN_KEY); return showPin(r.error); }
+    if (!r.ok) { $('#adjNote').textContent = '⚠️ ' + (r.error || 'Could not save'); syncAdj(); return; }
+    adjSaved = r.people;
+    $('#rDet').textContent = $('#rDet').textContent.replace(/^\d+ (person|people)/m, `${r.people} ${r.people == 1 ? 'person' : 'people'}`);
+    $('#adjNote').textContent = `✓ Saved: ${r.people} ${r.people == 1 ? 'person' : 'people'}`;
+    syncAdj();
+  } catch (e) {
+    $('#adjNote').textContent = '📶 No connection — try again'; syncAdj();
+  }
+};
 
 async function check(q) {
   busy = true;
@@ -123,9 +172,10 @@ async function check(q) {
     if (!r.ok) return show('ERR', 'Error', r.error || 'Try again');
     const det = r.name ? `${r.name}\n${fmtPhone(r.phone)}\n${r.people} ${r.people == 1 ? 'person' : 'people'} · Code ${fmtCode(r.code)}` : '';
     if (r.status === 'OK') {
-      show('OK', 'ALLOW PARKING', r.eventName, det);
+      show('OK', 'ALLOW PARKING', r.cancelled ? r.eventName + ' — this pass had been cancelled' : r.eventName, det);
+      showAdjust(r);
       if (navigator.vibrate) navigator.vibrate([80, 60, 80]);
-    } else if (r.status === 'USED') show('USED', 'ALREADY USED', r.message, det);
+    } else if (r.status === 'USED') { show('USED', 'ALREADY USED', r.message, det); showAdjust(r); }
     else if (r.status === 'WRONG_DAY') show('WRONG_DAY', 'NOT VALID TODAY', r.message, det);
     else show('INVALID', 'NOT VALID', r.message);
   } catch (e) {
