@@ -3,10 +3,13 @@
  * Google Apps Script bound to a Google Sheet. Free, no server needed.
  *
  * Sheets (created by setup()):
- *   Events : Event ID | Event Name | Date (YYYY-MM-DD) | Open (YES/NO) | Parking Spots
- *   Passes : Code | Event ID | Event Name | Event Date | Name | Phone | People | Registered At | Checked In At | Email | Registered People
+ *   Events : Event ID | Event Name | Date (YYYY-MM-DD) | Open (YES/NO) | Parking Spots | Arrival Slots
+ *            Arrival Slots (optional): e.g. "Between 8AM - 10AM, Between 10AM - 12 Noon, After 2PM".
+ *            When filled, devotees must pick one when they register. Leave blank for no slots.
+ *   Passes : Code | Event ID | Event Name | Event Date | Name | Phone | People | Registered At | Checked In At | Email | Registered People | Arrival Time
  *            People = 0 means the devotee cancelled. "Registered People" is filled only when a volunteer
  *            changes the count at the gate (it keeps what the devotee had registered).
+ *   History: one line for every registration, change, cancellation, check-in and gate count change.
  *
  * Files in the Apps Script project: Code.gs (this file) and QR.gs (QR image generator for emails).
  */
@@ -30,13 +33,15 @@ function pin_(name) {
 
 const EVENTS_SHEET = 'Events';
 const PASSES_SHEET = 'Passes';
-const EVENT_HEADERS = ['Event ID', 'Event Name', 'Date (YYYY-MM-DD)', 'Open (YES/NO)', 'Parking Spots'];
-const PASS_HEADERS = ['Code', 'Event ID', 'Event Name', 'Event Date', 'Name', 'Phone', 'People', 'Registered At', 'Checked In At', 'Email', 'Registered People'];
+const HISTORY_SHEET = 'History';
+const EVENT_HEADERS = ['Event ID', 'Event Name', 'Date (YYYY-MM-DD)', 'Open (YES/NO)', 'Parking Spots', 'Arrival Slots'];
+const PASS_HEADERS = ['Code', 'Event ID', 'Event Name', 'Event Date', 'Name', 'Phone', 'People', 'Registered At', 'Checked In At', 'Email', 'Registered People', 'Arrival Time'];
+const HISTORY_HEADERS = ['Time', 'Event ID', 'Event Name', 'Code', 'Name', 'Phone', 'Action', 'People Before', 'People After', 'Arrival Time', 'By', 'Details'];
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O/1/I/L confusion
 const CODE_LEN = 6;
 
 /* ---------- setup: run this from the Apps Script editor ----------
- * Safe to run again: it only adds what is missing (new Email column, date+time formats)
+ * Safe to run again: it only adds what is missing (new columns, the History tab, formats)
  * and asks for any new permissions (sending email). */
 function setup() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -50,6 +55,10 @@ function setup() {
     ev.setFrozenRows(1);
     ev.getRange(1, 1, 1, EVENT_HEADERS.length).setFontWeight('bold');
   }
+  // Upgrade older Events tabs: add the Arrival Slots header, keep slot text as typed
+  const evHead = ev.getRange(1, 1, 1, EVENT_HEADERS.length).getValues()[0];
+  EVENT_HEADERS.forEach((h, i) => { if (!evHead[i]) ev.getRange(1, i + 1).setValue(h).setFontWeight('bold'); });
+  ev.getRange('F:F').setNumberFormat('@');
 
   let ps = ss.getSheetByName(PASSES_SHEET);
   if (!ps) {
@@ -64,6 +73,9 @@ function setup() {
   PASS_HEADERS.forEach((h, i) => { if (!head[i]) ps.getRange(1, i + 1).setValue(h).setFontWeight('bold'); });
   ps.getRange('H:I').setNumberFormat(CONFIG.DATETIME_FORMAT);
   ps.getRange('J:J').setNumberFormat('@');
+  ps.getRange('L:L').setNumberFormat('@');
+
+  historySheet_();
 
   // Touch MailApp so Run > setup asks for the "send email" permission
   Logger.log('Emails left today: ' + MailApp.getRemainingDailyQuota());
@@ -99,7 +111,7 @@ function listOpenEvents_() {
   const events = readEvents_()
     .filter(ev => ev.open && ev.date >= t)
     .sort((a, b) => a.date.localeCompare(b.date))
-    .map(ev => ({ id: ev.id, name: ev.name, date: ev.date, label: prettyDate_(ev.date), isToday: ev.date === t }));
+    .map(ev => ({ id: ev.id, name: ev.name, date: ev.date, label: prettyDate_(ev.date), isToday: ev.date === t, slots: ev.slots }));
   return { ok: true, events: events };
 }
 
@@ -109,6 +121,7 @@ function register_(req) {
   const people = parseInt(req.people, 10);
   const emailRaw = String(req.email || '').trim();
   const email = normEmail_(emailRaw);
+  const slotReq = String(req.slot || '').trim();
 
   if (name.length < 2) return fail_('Please enter your name.');
   if (!phone) return fail_('Please enter a valid 10-digit phone number.');
@@ -120,6 +133,13 @@ function register_(req) {
   if (matches.length > 1) return fail_('Setup problem: two events share the Event ID "' + evId + '". Please tell the temple office.');
   const ev = matches[0];
   if (!ev || !ev.open || ev.date < today_()) return fail_('Registration for this event is closed.');
+
+  // Events with arrival slots: the devotee must pick one (not needed to cancel)
+  let slot = '';
+  if (ev.slots.length && people > 0) {
+    slot = ev.slots.find(s => s === slotReq) || '';
+    if (!slot) return fail_('Please choose what time you plan to arrive.');
+  }
 
   let result;
   const lock = LockService.getScriptLock();
@@ -133,9 +153,24 @@ function register_(req) {
     for (let i = 1; i < data.length; i++) {
       if (String(data[i][1]) === ev.id && String(data[i][5]) === phone) {
         if (people === 0 && data[i][8]) return fail_('This pass was already used at the gate, so it cannot be cancelled.');
+        const code = String(data[i][0]);
+        const oldName = String(data[i][4]), oldPeople = Number(data[i][6]) || 0;
+        const oldEmail = String(data[i][9] || ''), oldSlot = String(data[i][11] || '');
+        const newSlot = slot || oldSlot; // cancelling keeps the old slot
         sh.getRange(i + 1, 5, 1, 3).setValues([[name, phone, people]]);
         if (email) sh.getRange(i + 1, 10).setValue(email);
-        result = passResult_(String(data[i][0]), ev, name, phone, people, email || String(data[i][9] || ''), true);
+        if (newSlot !== oldSlot) sh.getRange(i + 1, 12).setValue(newSlot);
+
+        const changes = [];
+        if (people !== oldPeople) changes.push('people ' + oldPeople + ' → ' + people);
+        if (newSlot !== oldSlot) changes.push('arrival ' + (oldSlot || '(none)') + ' → ' + newSlot);
+        if (name !== oldName) changes.push('name "' + oldName + '" → "' + name + '"');
+        if (email && email !== oldEmail) changes.push(oldEmail ? 'email changed' : 'email added');
+        if (changes.length) {
+          const action = people === 0 ? 'Cancelled' : oldPeople === 0 ? 'Registered again after cancelling' : 'Changed';
+          log_(ev.id, ev.name, code, name, phone, action, oldPeople, people, newSlot, 'Devotee', changes.join('; '));
+        }
+        result = passResult_(code, ev, name, phone, people, email || oldEmail, true, newSlot);
         break;
       }
     }
@@ -147,9 +182,10 @@ function register_(req) {
       let code;
       do { code = newCode_(); } while (used[code]);
 
-      sh.appendRow([code, ev.id, ev.name, ev.date, name, phone, people, new Date(), '', email]);
+      sh.appendRow([code, ev.id, ev.name, ev.date, name, phone, people, new Date(), '', email, '', slot]);
       sh.getRange(sh.getLastRow(), 8).setNumberFormat(CONFIG.DATETIME_FORMAT);
-      result = passResult_(code, ev, name, phone, people, email, false);
+      log_(ev.id, ev.name, code, name, phone, 'Registered', '', people, slot, 'Devotee', email ? 'with email' : '');
+      result = passResult_(code, ev, name, phone, people, email, false, slot);
     }
   } finally {
     lock.releaseLock();
@@ -208,7 +244,7 @@ function checkIn_(req) {
     const info = {
       code: String(r[0]), name: String(r[4]), phone: String(r[5]), people: Number(r[6]) || 0,
       eventName: String(r[2]), date: dateStr_(r[3]), dateLabel: prettyDate_(dateStr_(r[3])),
-      cancelled: (Number(r[6]) || 0) === 0
+      cancelled: (Number(r[6]) || 0) === 0, slot: String(r[11] || '')
     };
 
     if (info.date !== t) {
@@ -218,6 +254,8 @@ function checkIn_(req) {
       return Object.assign(result_('USED', 'Already used at ' + fmtTime_(r[8]) + '.'), info);
     }
     sh.getRange(rowIdx + 1, 9).setValue(new Date()).setNumberFormat(CONFIG.DATETIME_FORMAT);
+    log_(String(r[1]), info.eventName, info.code, info.name, info.phone, 'Checked in', info.people, info.people, info.slot, 'Volunteer',
+      info.cancelled ? 'pass had been cancelled' : (req.phone ? 'found by phone number' : ''));
     return Object.assign(result_('OK', 'Allow parking'), info);
   } finally {
     lock.releaseLock();
@@ -246,6 +284,8 @@ function setPeople_(req) {
         sh.getRange(i + 1, 7).setValue(people);
         // Keep what the devotee originally registered (only the first time it changes)
         if (data[i][10] === '' || data[i][10] == null) sh.getRange(i + 1, 11).setValue(old);
+        log_(String(data[i][1]), String(data[i][2]), code, String(data[i][4]), String(data[i][5]), 'Count changed at gate',
+          old, people, String(data[i][11] || ''), 'Volunteer', '');
       }
       return { ok: true, code: code, people: people };
     }
@@ -265,7 +305,8 @@ function dashboard_(req) {
   readEvents_().filter(e => e.date >= from).forEach(e => {
     stats[e.id] = {
       id: e.id, name: e.name, date: e.date, dateLabel: prettyDate_(e.date), open: e.open,
-      spots: e.spots, cars: 0, people: 0, carsIn: 0, peopleIn: 0, cancelled: 0
+      spots: e.spots, cars: 0, people: 0, carsIn: 0, peopleIn: 0, cancelled: 0,
+      slotList: e.slots, bySlot: {}
     };
   });
   const rows = sheet_(PASSES_SHEET).getDataRange().getValues().slice(1);
@@ -276,8 +317,11 @@ function dashboard_(req) {
     if (p === 0 && !r[8]) { s.cancelled++; return; } // cancelled by the devotee
     s.cars++; s.people += p;
     if (r[8]) { s.carsIn++; s.peopleIn += p; }
+    const lab = String(r[11] || '');
+    const b = s.bySlot[lab] || (s.bySlot[lab] = { cars: 0, people: 0, carsIn: 0 });
+    b.cars++; b.people += p; if (r[8]) b.carsIn++;
   });
-  const list = Object.keys(stats).map(k => stats[k]).sort((a, b) => a.date.localeCompare(b.date));
+  const list = Object.keys(stats).map(k => slotStats_(stats[k])).sort((a, b) => a.date.localeCompare(b.date));
 
   // Which event's registrations to list: the one asked for, else today's, else the next upcoming, else the latest past.
   let sel = req.eventId && stats[req.eventId] ? req.eventId : '';
@@ -287,11 +331,48 @@ function dashboard_(req) {
   }
   const passes = rows.filter(r => String(r[1]) === sel).map(r => ({
     code: String(r[0]), name: String(r[4]), phone: String(r[5]), people: Number(r[6]) || 0, email: String(r[9] || ''),
-    was: r[10] === '' || r[10] == null ? null : Number(r[10]),
+    was: r[10] === '' || r[10] == null ? null : Number(r[10]), slot: String(r[11] || ''),
     registered: r[7] instanceof Date ? Utilities.formatDate(r[7], CONFIG.TZ, 'MMM d, h:mm a') : String(r[7] || ''),
     arrived: r[8] ? fmtTime_(r[8]) : ''
   }));
   return { ok: true, today: t, updated: fmtTime_(new Date()), events: list, selected: sel, passes: passes };
+}
+
+// Per-slot counts in the order the slots are listed in the Events tab.
+// Slots no longer listed (renamed later) come next; passes with no slot show as "Not chosen".
+function slotStats_(s) {
+  const by = s.bySlot, order = s.slotList.slice();
+  Object.keys(by).forEach(k => { if (k && order.indexOf(k) < 0) order.push(k); });
+  const out = order.map(k => Object.assign({ label: k }, by[k] || { cars: 0, people: 0, carsIn: 0 }));
+  if (out.length && by['']) out.push(Object.assign({ label: 'Not chosen' }, by['']));
+  delete s.bySlot; delete s.slotList;
+  s.slots = out;
+  return s;
+}
+
+/* ---------- history log ---------- */
+function historySheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let h = ss.getSheetByName(HISTORY_SHEET);
+  if (!h) {
+    h = ss.insertSheet(HISTORY_SHEET);
+    h.getRange('B:F').setNumberFormat('@');
+    h.getRange('J:J').setNumberFormat('@');
+    h.getRange('A:A').setNumberFormat(CONFIG.DATETIME_FORMAT);
+    h.appendRow(HISTORY_HEADERS);
+    h.setFrozenRows(1);
+    h.getRange(1, 1, 1, HISTORY_HEADERS.length).setFontWeight('bold');
+  }
+  return h;
+}
+
+// Adds one line to the History tab. A problem here never blocks a registration or a scan.
+function log_(eventId, eventName, code, name, phone, action, before, after, slot, by, details) {
+  try {
+    historySheet_().appendRow([new Date(), eventId, eventName, code, name, phone, action, before, after, slot || '', by, details || '']);
+  } catch (err) {
+    Logger.log('History log failed: ' + err);
+  }
 }
 
 /* ---------- helpers ---------- */
@@ -309,15 +390,23 @@ function readEvents_() {
       name: String(r[1]).trim(),
       date: dateStr_(r[2]),
       open: String(r[3]).trim().toUpperCase() === 'YES',
-      spots: Number(r[4]) || 0
+      spots: Number(r[4]) || 0,
+      slots: parseSlots_(r[5])
     }));
 }
 
-function passResult_(code, ev, name, phone, people, email, existing) {
+// "Between 8AM - 10AM, After 2PM" -> ['Between 8AM - 10AM', 'After 2PM'] (commas, semicolons or new lines)
+function parseSlots_(v) {
+  const seen = {};
+  return String(v == null ? '' : v).split(/[,;\n|]/).map(s => s.trim().replace(/\s+/g, ' '))
+    .filter(s => s && !seen[s] && (seen[s] = true)).slice(0, 12);
+}
+
+function passResult_(code, ev, name, phone, people, email, existing, slot) {
   return {
     ok: true, code: code, eventId: ev.id, eventName: ev.name, date: ev.date,
     dateLabel: prettyDate_(ev.date), name: name, phone: phone, people: people, email: email, existing: existing,
-    cancelled: people === 0
+    cancelled: people === 0, slot: slot || ''
   };
 }
 
@@ -383,6 +472,7 @@ function sendPassEmail_(p) {
     row('Name', htmlEsc_(p.name)) +
     row('Phone', htmlEsc_(fmtPhone_(p.phone))) +
     row('People', String(p.people)) +
+    (p.slot ? row('Arrival', htmlEsc_(p.slot)) : '') +
     row('Email', htmlEsc_(p.email)) +
     '</table>' +
     '<div style="background:#fdf0dc;border-radius:10px;padding:12px;font-size:14px;margin-top:14px;text-align:left">' +
@@ -393,7 +483,8 @@ function sendPassEmail_(p) {
     '</div></div></div>';
 
   const text = 'Parking Pass — ' + p.eventName + ', ' + p.dateLabel + '\n\n' +
-    'Code: ' + code + '\nName: ' + p.name + '\nPhone: ' + fmtPhone_(p.phone) + '\nPeople: ' + p.people + '\n\n' +
+    'Code: ' + code + '\nName: ' + p.name + '\nPhone: ' + fmtPhone_(p.phone) + '\nPeople: ' + p.people +
+    (p.slot ? '\nArrival: ' + p.slot : '') + '\n\n' +
     'Show the QR code (attached) to the parking volunteer. Valid only on ' + p.dateLabel + '.';
 
   MailApp.sendEmail({

@@ -170,7 +170,8 @@ async function check(q) {
     const r = await api('checkin', Object.assign({ pin: lsGet(PIN_KEY) }, q));
     if (r.status === 'PIN') { $('#result').hidden = true; busy = false; lsDel(PIN_KEY); return showPin(r.error); }
     if (!r.ok) return show('ERR', 'Error', r.error || 'Try again');
-    const det = r.name ? `${r.name}\n${fmtPhone(r.phone)}\n${r.people} ${r.people == 1 ? 'person' : 'people'} · Code ${fmtCode(r.code)}` : '';
+    const det = r.name ? `${r.name}\n${fmtPhone(r.phone)}\n${r.people} ${r.people == 1 ? 'person' : 'people'} · Code ${fmtCode(r.code)}` +
+      (r.slot ? `\nArriving: ${r.slot}` : '') : '';
     if (r.status === 'OK') {
       show('OK', 'ALLOW PARKING', r.cancelled ? r.eventName + ' — this pass had been cancelled' : r.eventName, det);
       showAdjust(r);

@@ -40,6 +40,10 @@
     </div>
     <div class="muted" id="peopleTip">Plans changed? Register again with the same phone. Choose <b>0</b> if you can't come.</div>
     <div class="hint" id="cancelHint" hidden>0 people cancels your pass for this event. Use the same phone number you registered with.</div>
+    <fieldset id="slotBox" class="slotbox" hidden>
+      <legend>What time are you planning to arrive?</legend>
+      <div class="slots" id="slots"></div>
+    </fieldset>
     <button class="btn" id="submit" type="submit">Get my Parking Pass</button>
     <div class="err" id="err"></div>
   </form>
@@ -56,6 +60,7 @@
       <tr><th>Name</th><td id="pName"></td></tr>
       <tr><th>Phone</th><td id="pPhone"></td></tr>
       <tr><th>People</th><td id="pPeople"></td></tr>
+      <tr id="pSlotRow"><th>Arrival</th><td id="pSlot"></td></tr>
     </table>
     <div class="emailed" id="pEmail" hidden></div>
     <div class="tip">📸 <b>Take a screenshot</b> and show this QR code to the parking volunteer.<br>Valid only on <b id="pValid"></b>.</div>
@@ -76,8 +81,20 @@ if (me.phone) $('#phone').value = me.phone;
 if (me.email) $('#email').value = me.email;
 
 let current = null; // pass on screen
+let EVENTS = [];
+const evSlots = () => ((EVENTS.find(e => e.id === $('#event').value) || {}).slots) || [];
+const chosenSlot = () => { const r = document.querySelector('input[name="slot"]:checked'); return r ? r.value : ''; };
+function renderSlots(pick) {
+  const slots = evSlots();
+  const keep = pick != null ? pick : chosenSlot();
+  $('#slots').innerHTML = slots.map((s, i) =>
+    `<label class="slot"><input type="radio" name="slot" value="${esc(s)}"${s === keep ? ' checked' : ''}><span>${esc(s)}</span></label>`).join('');
+  syncPeople();
+}
+$('#event').onchange = () => renderSlots();
 function syncPeople() {
   const zero = $('#people').value !== '' && +$('#people').value === 0;
+  $('#slotBox').hidden = zero || !evSlots().length;
   $('#cancelHint').hidden = !zero; $('#peopleTip').hidden = zero;
   $('#submit').textContent = zero ? 'Cancel my parking pass' : 'Get my Parking Pass';
   $('#submit').classList.toggle('danger', zero);
@@ -92,7 +109,7 @@ $('#change').onclick = () => {
     if (p.eventId && [...$('#event').options].some(o => o.value === p.eventId)) $('#event').value = p.eventId;
     $('#name').value = p.name; $('#phone').value = fmtPhone(p.phone); $('#people').value = p.people;
   }
-  syncPeople();
+  renderSlots(p ? p.slot || '' : null);
   $('#pass').hidden = true; $('#form').hidden = false; window.scrollTo(0, 0);
 };
 
@@ -124,6 +141,7 @@ function showPass(p) {
   $('#pName').textContent = p.name;
   $('#pPhone').textContent = fmtPhone(p.phone);
   $('#pPeople').textContent = p.people;
+  $('#pSlotRow').hidden = !p.slot; $('#pSlot').textContent = p.slot || '';
   $('#pEmail').hidden = true;
   $('#form').hidden = true; $('#msg').hidden = true; $('#pass').hidden = false;
   window.scrollTo(0, 0);
@@ -133,9 +151,11 @@ async function loadEvents() {
   try {
     const r = await api('events');
     const events = (r && r.events) || [];
+    EVENTS = events;
     if (!events.length) { $('#msg').hidden = false; $('#msg').textContent = 'No events are open for parking registration right now.'; return; }
     $('#event').innerHTML = events.map(e =>
       `<option value="${esc(e.id)}">${e.isToday ? 'TODAY — ' : ''}${esc(e.label)} — ${esc(e.name)}</option>`).join('');
+    renderSlots();
     $('#form').hidden = false;
   } catch (e) {
     $('#msg').hidden = false; $('#msg').textContent = 'Could not load events. Please check your connection and refresh.';
@@ -145,8 +165,13 @@ async function loadEvents() {
 $('#form').addEventListener('submit', async ev => {
   ev.preventDefault();
   $('#err').textContent = '';
-  const data = { eventId: $('#event').value, name: $('#name').value.trim(), phone: $('#phone').value, email: $('#email').value.trim(), people: $('#people').value };
+  const data = { eventId: $('#event').value, name: $('#name').value.trim(), phone: $('#phone').value, email: $('#email').value.trim(), people: $('#people').value, slot: chosenSlot() };
   const cancelling = +data.people === 0;
+  if (!cancelling && evSlots().length && !data.slot) {
+    $('#err').textContent = 'Please choose what time you plan to arrive.';
+    $('#slotBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
   if (cancelling && !confirm('Cancel your parking pass for this event?')) return;
   $('#submit').disabled = true; $('#submit').textContent = cancelling ? 'Cancelling…' : 'Getting your pass…';
   try {
@@ -165,7 +190,7 @@ $('#form').addEventListener('submit', async ev => {
       window.scrollTo(0, 0);
       return;
     }
-    const p = { code: r.code, eventId: r.eventId, eventName: r.eventName, date: r.date, dateLabel: r.dateLabel, name: r.name, phone: r.phone || data.phone, people: r.people };
+    const p = { code: r.code, eventId: r.eventId, eventName: r.eventName, date: r.date, dateLabel: r.dateLabel, name: r.name, phone: r.phone || data.phone, people: r.people, slot: r.slot || '' };
     const all = JSON.parse(lsGet(PASSES_KEY) || '[]').filter(x => x.code !== p.code && x.date >= localYmd());
     all.push(p); lsSet(PASSES_KEY, JSON.stringify(all));
     renderSaved(); showPass(p);

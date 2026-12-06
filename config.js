@@ -28,8 +28,8 @@ function mockApi(action, d) {
   const sat = new Date(); sat.setDate(sat.getDate() + (((6 - sat.getDay()) + 7) % 7 || 7));
   const label = ymd => { const p = ymd.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }); };
   const events = [
-    { id: 'DEMO-TODAY', name: 'Demo Event (today)', date: today, spots: 150 },
-    { id: 'DEMO-SAT', name: 'Demo Saturday Pooja', date: localYmd(sat), spots: 150 }
+    { id: 'DEMO-TODAY', name: 'Demo Event (today)', date: today, spots: 150, slots: ['Between 8AM - 10AM', 'Between 10AM - 12 Noon', 'Between 12 Noon - 2 PM', 'After 2PM'] },
+    { id: 'DEMO-SAT', name: 'Demo Saturday Pooja', date: localYmd(sat), spots: 150, slots: [] }
   ];
   const phoneOk = p => { let x = String(p || '').replace(/\D/g, ''); if (x.length === 11 && x[0] === '1') x = x.slice(1); return x.length === 10 ? x : ''; };
   const out = v => new Promise(res => setTimeout(() => res(v), 300));
@@ -41,14 +41,16 @@ function mockApi(action, d) {
     if (!d.name || d.name.trim().length < 2) return out({ ok: false, error: 'Please enter your name.' });
     if (!phone) return out({ ok: false, error: 'Please enter a valid 10-digit phone number.' });
     if (!(ppl >= 0 && ppl <= 20)) return out({ ok: false, error: 'Number of people must be 0 to 20.' });
+    const slot = ev.slots.length && ppl > 0 ? (ev.slots.find(s => s === String(d.slot || '').trim()) || '') : '';
+    if (ev.slots.length && ppl > 0 && !slot) return out({ ok: false, error: 'Please choose what time you plan to arrive.' });
     let p = db.passes.find(x => x.eventId === ev.id && x.phone === phone);
     const existing = !!p;
     if (ppl === 0 && !p) return out({ ok: false, error: 'There is no pass for this event with this phone number, so there is nothing to cancel.' });
     if (ppl === 0 && p.checkedIn) return out({ ok: false, error: 'This pass was already used at the gate, so it cannot be cancelled.' });
     if (!p) { p = { code: Array.from({ length: 6 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 31)]).join(''), eventId: ev.id, eventName: ev.name, date: ev.date, phone: phone, checkedIn: '' }; db.passes.push(p); }
     if (d.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(d.email.trim())) return out({ ok: false, error: 'Please check your email address (or leave it blank).' });
-    p.name = d.name.trim(); p.people = ppl; if (d.email) p.email = d.email.trim().toLowerCase(); if (!existing) p.registered = new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); save();
-    return out({ ok: true, code: p.code, eventId: ev.id, eventName: ev.name, date: ev.date, dateLabel: label(ev.date), name: p.name, phone: phone, people: ppl, email: p.email || '', existing: existing, cancelled: ppl === 0, emailSent: false, emailNote: p.email ? 'Demo mode: no email sent.' : '' });
+    p.name = d.name.trim(); p.people = ppl; if (slot) p.slot = slot; if (d.email) p.email = d.email.trim().toLowerCase(); if (!existing) p.registered = new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); save();
+    return out({ ok: true, code: p.code, eventId: ev.id, eventName: ev.name, date: ev.date, dateLabel: label(ev.date), name: p.name, phone: phone, people: ppl, email: p.email || '', existing: existing, cancelled: ppl === 0, slot: p.slot || '', emailSent: false, emailNote: p.email ? 'Demo mode: no email sent.' : '' });
   }
 
   if (action === 'checkin') {
@@ -56,7 +58,7 @@ function mockApi(action, d) {
     let p;
     if (d.phone) { const ph = phoneOk(d.phone); p = db.passes.find(x => x.phone === ph && x.date === today && !x.checkedIn) || db.passes.find(x => x.phone === ph && x.date === today); if (!p) return out({ ok: true, status: 'INVALID', message: 'No pass for TODAY with this phone number.' }); }
     else { let c = String(d.code || ''); const m = c.match(/[?&]c=([A-Za-z0-9-]+)/); if (m) c = m[1]; c = c.toUpperCase().replace(/[^A-Z0-9]/g, ''); p = db.passes.find(x => x.code === c); if (!p) return out({ ok: true, status: 'INVALID', message: 'Pass not found.' }); }
-    const info = { code: p.code, name: p.name, phone: p.phone, people: p.people, eventName: p.eventName, date: p.date, dateLabel: label(p.date), cancelled: !p.people };
+    const info = { code: p.code, name: p.name, phone: p.phone, people: p.people, eventName: p.eventName, date: p.date, dateLabel: label(p.date), cancelled: !p.people, slot: p.slot || '' };
     if (p.date !== today) return out(Object.assign({ ok: true, status: 'WRONG_DAY', message: 'This pass is for ' + info.dateLabel + ' (' + p.eventName + '), not today.' }, info));
     if (p.checkedIn) return out(Object.assign({ ok: true, status: 'USED', message: 'Already used at ' + p.checkedIn + '.' }, info));
     p.checkedIn = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); save();
@@ -77,10 +79,14 @@ function mockApi(action, d) {
     if (String(d.pin) !== '975310') return out({ ok: false, status: 'PIN', error: 'Wrong admin PIN. (Demo PIN: 975310)' });
     const list = events.map(e => {
       const all = db.passes.filter(p => p.eventId === e.id); const ps = all.filter(p => p.people || p.checkedIn); const inn = ps.filter(p => p.checkedIn);
-      return { id: e.id, name: e.name, date: e.date, dateLabel: label(e.date), open: true, spots: e.spots, cancelled: all.length - ps.length, cars: ps.length, people: ps.reduce((a, p) => a + p.people, 0), carsIn: inn.length, peopleIn: inn.reduce((a, p) => a + p.people, 0) };
+      const order = e.slots.slice(); ps.forEach(p => { if (p.slot && order.indexOf(p.slot) < 0) order.push(p.slot); });
+      const slotRow = (lab, list) => ({ label: lab, cars: list.length, people: list.reduce((a, p) => a + p.people, 0), carsIn: list.filter(p => p.checkedIn).length });
+      const slots = order.map(s => slotRow(s, ps.filter(p => p.slot === s)));
+      const none = ps.filter(p => !p.slot); if (slots.length && none.length) slots.push(slotRow('Not chosen', none));
+      return { id: e.id, name: e.name, date: e.date, dateLabel: label(e.date), open: true, spots: e.spots, cancelled: all.length - ps.length, cars: ps.length, people: ps.reduce((a, p) => a + p.people, 0), carsIn: inn.length, peopleIn: inn.reduce((a, p) => a + p.people, 0), slots: slots };
     });
     const sel = list.some(e => e.id === d.eventId) ? d.eventId : list[0].id;
-    const passes = db.passes.filter(p => p.eventId === sel).map(p => ({ code: p.code, name: p.name, phone: p.phone, email: p.email || '', people: p.people, was: p.was == null ? null : p.was, registered: p.registered || '', arrived: p.checkedIn || '' }));
+    const passes = db.passes.filter(p => p.eventId === sel).map(p => ({ code: p.code, name: p.name, phone: p.phone, email: p.email || '', people: p.people, was: p.was == null ? null : p.was, slot: p.slot || '', registered: p.registered || '', arrived: p.checkedIn || '' }));
     return out({ ok: true, today: today, updated: new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }), events: list, selected: sel, passes: passes });
   }
   return out({ ok: false, error: 'Unknown action' });

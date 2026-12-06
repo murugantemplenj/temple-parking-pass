@@ -21,7 +21,7 @@
    - `ADMIN_PIN` = a PIN for the dashboard (organizers and kitchen)
    (PINs live here, not in the code, so the code can be on public GitHub.)
 4. **Project Settings (gear icon)** → Time zone = **(GMT-05:00) Eastern Time - New York**.
-5. Select the `setup` function → **Run** → approve the permissions. This creates the **Events** and **Passes** tabs.
+5. Select the `setup` function → **Run** → approve the permissions. This creates the **Events**, **Passes** and **History** tabs.
 6. **Deploy → New deployment →** type **Web app**. Set Execute as: **Me**. Set Who has access: **Anyone**. Click Deploy, then **copy the URL** (it ends in `/exec`).
 
 ## 2. Website (GitHub Pages, free, https)
@@ -40,13 +40,16 @@
 ## 3. For every event
 Add one row in the **Events** tab:
 
-| Event ID | Event Name | Date (YYYY-MM-DD) | Open (YES/NO) | Parking Spots |
-|---|---|---|---|---|
-| 2026-11-21-SKANDA | Skanda Sashti | 2026-11-21 | YES | 150 |
+| Event ID | Event Name | Date (YYYY-MM-DD) | Open (YES/NO) | Parking Spots | Arrival Slots |
+|---|---|---|---|---|---|
+| 2026-11-21-SKANDA | Skanda Sashti | 2026-11-21 | YES | 150 | |
+| 2027-01-24-THAIPOOSAM | Thai Poosam | 2027-01-24 | YES | 150 | Between 8AM - 10AM, Between 10AM - 12 Noon, Between 12 Noon - 2 PM, After 2PM |
 
 - **Event ID** must be unique. Using date + name works well.
 - Registration stays open from the moment you add the row until the end of the event day. Set Open = NO to close it early.
 - **Multi-day festival:** add one row per day. Each day then gets its own pass.
+- **Arrival Slots (optional):** for big events, type the time windows separated by commas. Devotees must then pick one ("What time are you planning to arrive?"). It shows on the pass, the email, the scanner and the dashboard (with a "By arrival time" count table). Leave it blank for normal events.
+  - Add the slots **before** registration opens. If you rename a slot later, earlier registrations keep the old wording and the dashboard lists it separately.
 
 ## 4. Event day
 - **Volunteers:** open `/parking/scan.html` → enter the PIN once (the phone remembers it) → Share → **Add to Home Screen**.
@@ -62,6 +65,7 @@ Add one row in the **Events** tab:
 - **Each pass can be checked in once.** A second scan shows "already used".
 - **Cancelling:** a devotee registers again with the same phone and chooses **0 people**. The pass then shows as *cancelled* on the dashboard and is not counted. Registering again with 1 or more people brings it back. A pass that was already scanned cannot be cancelled. If a cancelled car turns up anyway, the scanner lets it in and asks the volunteer to set the number of people.
 - **Passes are saved on the devotee's phone.** Reopening `register.html` shows "Your parking passes".
+- **History:** the **History** tab gets one line for every registration, change, cancellation, check-in and gate count change: time, pass, who did it (Devotee or Volunteer), people before and after, arrival time, and what changed. Use the filter (Data → Create a filter) on the Code or Phone column to see one pass's story. Re-registering with nothing changed and second scans are not logged.
 
 ## Admin pages and PINs
 - **Dashboard (admin):** https://murugantemplenj.github.io/temple-parking-pass/dashboard.html — uses the **ADMIN_PIN**.
@@ -75,5 +79,5 @@ Add one row in the **Events** tab:
 
 ## Changing the code later
 1. Paste the new `Code.gs` (and `QR.gs` if it changed) into Apps Script and save.
-2. If the update notes say so, run `setup` again (safe to repeat). (The Dec 2026 update adds the **Registered People** column. Run `setup` once.)
+2. If the update notes say so, run `setup` again (safe to repeat). (The Dec 2 2026 update added the **Registered People** column. The Dec 6 2026 update adds **Arrival Slots** to Events, **Arrival Time** to Passes and the **History** tab. Run `setup` once after each.)
 3. **Deploy → Manage deployments → ✏️ → Version: New version → Deploy**. The URL stays the same.
