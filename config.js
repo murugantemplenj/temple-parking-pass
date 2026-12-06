@@ -1,6 +1,6 @@
 // ===== EDIT THESE TWO LINES =====
 // Paste the Apps Script Web App URL (ends with /exec). Until you do, pages run in DEMO mode.
-const API_URL = 'https://script.google.com/macros/s/AKfycbxLFxZgFeY5rpW4KlgFOXNxnoe6YO4x61wpvETKTuWQBpSMt4ASV3yEiyxMrt_CEOE/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbwL__mzMEa4ZP4W__sVWmMFq6B-8YdeHYkt3prD0udjtVBJ5NrwGLwApigrdsvie8Rd/exec';
 const TEMPLE_NAME = 'Arulmigu Dhandayuthapani Swamy Temple';
 // =================================
 

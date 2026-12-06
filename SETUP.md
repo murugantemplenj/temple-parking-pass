@@ -14,7 +14,7 @@
 | `index.html` | Redirects the site root to `register.html` |
 
 ## 1. Backend (Google Sheet + Apps Script)
-1. Sign in to Google as **sttsnj@gmail.com** (the temple account that owns the live Sheet and backend). Create a new Google Sheet named "Temple Parking Passes".
+1. Sign in to Google as **info@murugankovilnj.org** (the temple Google Workspace account that owns the live Sheet and backend). Create a new Google Sheet named "Temple Parking Passes".
 2. **Extensions → Apps Script.** Delete the sample code, paste all of `Code.gs`, and save. Then click **+ → Script**, name it `QR`, paste all of `QR.gs`, and save.
 3. **Project Settings (gear icon) → Script Properties → Add property** twice:
    - `VOLUNTEER_PIN` = a PIN for parking volunteers
@@ -74,7 +74,7 @@ Add one row in the **Events** tab:
 
 ## Emailed passes
 - Email is optional on the registration form. When given, the pass (QR, code, name, phone, people) is emailed from the Google account that owns the script.
-- **Daily limit:** a free Gmail account can send about **100 emails per day**. After that, devotees still get their pass on screen and are told to take a screenshot. For bigger events, Google Workspace for Nonprofits (free for registered nonprofits) raises this to 1,500 per day.
+- **Daily limit:** the temple Google Workspace account can send about **1,500 emails per day** (a regular @gmail.com account only about 100). After that, devotees still get their pass on screen and are told to take a screenshot.
 - Run `setup` once after updating the code, so Google asks for the "send email" permission.
 
 ## Changing the code later
