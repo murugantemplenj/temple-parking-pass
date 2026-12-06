@@ -67,8 +67,10 @@ th:first-child, td:first-child { text-align: left; }
 .btn.danger { background: var(--bad); }
 .slotbox { border: 0; padding: 0; margin: 14px 0 0; min-width: 0; }
 .slotbox legend { font-weight: 600; font-size: 14px; padding: 0; margin-bottom: 6px; }
-.slots { display: grid; gap: 8px; }
-.slot { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 17px; font-weight: 600; border: 1px solid #cdb9a3; border-radius: 10px; padding: 12px; background: #fff; cursor: pointer; }
-.slot input { width: 22px; height: 22px; margin: 0; flex: 0 0 auto; accent-color: var(--saffron); }
-.slot:has(input:checked) { border-color: var(--saffron); background: #fdf0dc; outline: 1px solid var(--saffron); }
+.slots { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.slot { position: relative; display: flex; align-items: center; justify-content: center; text-align: center; margin: 0; min-height: 40px;
+        font-size: 14px; font-weight: 600; line-height: 1.2; border: 1px solid #cdb9a3; border-radius: 8px; padding: 6px 8px; background: #fff; cursor: pointer; }
+.slot input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
+.slot:has(input:checked) { border-color: var(--saffron); background: var(--saffron); color: #fff; }
+.slot:has(input:focus-visible) { outline: 2px solid var(--maroon); outline-offset: 1px; }
 .slottbl td.n, .slottbl th.n { text-align: right; }
