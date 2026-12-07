@@ -27,10 +27,10 @@
 ## 2. Website (GitHub Pages, free, https)
 1. In `config.js`, paste the Web App URL into `API_URL` and check `TEMPLE_NAME`. Commit and push.
 2. On GitHub: repo → **Settings → Pages → Source: Deploy from a branch → `main` / root → Save**.
-3. After about a minute the site is live at `https://murugantemplenj.github.io/temple-parking-pass/`:
-   - Devotees: `.../temple-parking-pass/` (opens the registration page)
-   - Volunteers: `.../temple-parking-pass/scan.html`
-   - Dashboard: `.../temple-parking-pass/dashboard.html`
+3. After about a minute the site is live at **`https://parking.murugankovilnj.org/`** (custom domain: DNS CNAME `parking` → `murugantemplenj.github.io`, set in repo **Settings → Pages → Custom domain**, with **Enforce HTTPS** on; the `CNAME` file in the repo holds the domain). Old `murugantemplenj.github.io/temple-parking-pass/` links redirect there automatically.
+   - Devotees: `https://parking.murugankovilnj.org/` (opens the registration page)
+   - Volunteers: `https://parking.murugankovilnj.org/scan.html`
+   - Dashboard: `https://parking.murugankovilnj.org/dashboard.html`
 4. On the temple website, add a "Get Parking Pass" button linking to the devotee URL.
 5. Test it: register for the "Test Event" on one phone, then scan it with `scan.html` on another phone.
 6. Delete the Test Event row and its test passes from the sheet.
@@ -68,8 +68,8 @@ Add one row in the **Events** tab:
 - **History:** the **History** tab gets one line for every registration, change, cancellation, check-in and gate count change: time, pass, who did it (Devotee or Volunteer), people before and after, arrival time, and what changed. Use the filter (Data → Create a filter) on the Code or Phone column to see one pass's story. Re-registering with nothing changed and second scans are not logged.
 
 ## Admin pages and PINs
-- **Dashboard (admin):** https://murugantemplenj.github.io/temple-parking-pass/dashboard.html — uses the **ADMIN_PIN**.
-- **Scanner (volunteers):** https://murugantemplenj.github.io/temple-parking-pass/scan.html — uses the **VOLUNTEER_PIN**.
+- **Dashboard (admin):** https://parking.murugankovilnj.org/dashboard.html — uses the **ADMIN_PIN**.
+- **Scanner (volunteers):** https://parking.murugankovilnj.org/scan.html — uses the **VOLUNTEER_PIN**.
 - **To change a PIN:** Apps Script → **Project Settings (gear)** → **Script Properties** → **Edit script properties** → change the value → **Save**. It takes effect immediately; no redeploy. Phones signed in with the old PIN are asked for the new one on their next scan or refresh.
 
 ## Emailed passes

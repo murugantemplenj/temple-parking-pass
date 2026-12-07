@@ -17,7 +17,7 @@
 const CONFIG = {
   MAX_PEOPLE: 20,
   TZ: 'America/New_York',
-  SITE_URL: 'https://murugantemplenj.github.io/temple-parking-pass/',
+  SITE_URL: 'https://parking.murugankovilnj.org/',
   TEMPLE_NAME: 'Arulmigu Dhandayuthapani Swamy Temple',
   EMAIL_FROM_NAME: 'Murugan Temple Parking',
   DATETIME_FORMAT: 'M/d/yyyy h:mm am/pm'
