@@ -47,6 +47,7 @@ Add one row in the **Events** tab:
 
 - **Event ID** must be unique. Using date + name works well.
 - Registration stays open from the moment you add the row until the end of the event day. Set Open = NO to close it early.
+- **Private event:** set Open = **PRIVATE**. It does not appear on the public registration page. Share the invite link `https://parking.murugankovilnj.org/?event=<Event ID>` only with the invited families; it shows just that event. Scanner, dashboard (marked 🔒 Private) and History work as usual. Use an Event ID that is hard to guess (e.g. `PN-2026-k7q`), because anyone who has the link can register.
 - **Multi-day festival:** add one row per day. Each day then gets its own pass.
 - **Arrival Slots (optional):** for big events, type the time windows separated by commas. Devotees must then pick one ("What time are you planning to arrive?"). It shows on the pass, the email, the scanner and the dashboard (with a "By arrival time" count table). Leave it blank for normal events.
   - Add the slots **before** registration opens. If you rename a slot later, earlier registrations keep the old wording and the dashboard lists it separately.
@@ -79,5 +80,5 @@ Add one row in the **Events** tab:
 
 ## Changing the code later
 1. Paste the new `Code.gs` (and `QR.gs` if it changed) into Apps Script and save.
-2. If the update notes say so, run `setup` again (safe to repeat). (The Dec 2 2026 update added the **Registered People** column. The Dec 6 2026 update adds **Arrival Slots** to Events, **Arrival Time** to Passes and the **History** tab. Run `setup` once after each.)
+2. If the update notes say so, run `setup` again (safe to repeat). (The Dec 2 2026 update added the **Registered People** column. The Dec 6 2026 update adds **Arrival Slots** to Events, **Arrival Time** to Passes and the **History** tab. Run `setup` once after each. The Dec 7 2026 update adds **Open = PRIVATE**; no `setup` needed.)
 3. **Deploy → Manage deployments → ✏️ → Version: New version → Deploy**. The URL stays the same.

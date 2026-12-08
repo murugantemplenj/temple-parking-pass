@@ -3,7 +3,9 @@
  * Google Apps Script bound to a Google Sheet. Free, no server needed.
  *
  * Sheets (created by setup()):
- *   Events : Event ID | Event Name | Date (YYYY-MM-DD) | Open (YES/NO) | Parking Spots | Arrival Slots
+ *   Events : Event ID | Event Name | Date (YYYY-MM-DD) | Open (YES/NO/PRIVATE) | Parking Spots | Arrival Slots
+ *            Open = PRIVATE: the event is hidden from the public list. Only the invite link
+ *            <site>/?event=<Event ID> shows it. Scanner, dashboard and history work as usual.
  *            Arrival Slots (optional): e.g. "Between 8AM - 10AM, Between 10AM - 12 Noon, After 2PM".
  *            When filled, devotees must pick one when they register. Leave blank for no slots.
  *   Passes : Code | Event ID | Event Name | Event Date | Name | Phone | People | Registered At | Checked In At | Email | Registered People | Arrival Time
@@ -91,7 +93,7 @@ function doPost(e) {
   try {
     const req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     switch (req.action) {
-      case 'events':    res = listOpenEvents_(); break;
+      case 'events':    res = listOpenEvents_(req); break;
       case 'register':  res = register_(req); break;
       case 'checkin':   res = checkIn_(req); break;
       case 'setpeople': res = setPeople_(req); break;
@@ -106,13 +108,18 @@ function doPost(e) {
 }
 
 /* ---------- actions ---------- */
-function listOpenEvents_() {
+// Public list of open events. With an invite link (?event=<Event ID>) for a PRIVATE event,
+// only that event is returned.
+function listOpenEvents_(req) {
   const t = today_();
-  const events = readEvents_()
-    .filter(ev => ev.open && ev.date >= t)
+  const key = String((req && req.eventId) || '').trim().toLowerCase();
+  const open = readEvents_().filter(ev => ev.open && ev.date >= t);
+  const invited = key ? open.filter(ev => ev.private && ev.id.toLowerCase() === key) : [];
+  const shown = invited.length ? invited : open.filter(ev => !ev.private);
+  const events = shown
     .sort((a, b) => a.date.localeCompare(b.date))
-    .map(ev => ({ id: ev.id, name: ev.name, date: ev.date, label: prettyDate_(ev.date), isToday: ev.date === t, slots: ev.slots }));
-  return { ok: true, events: events };
+    .map(ev => ({ id: ev.id, name: ev.name, date: ev.date, label: prettyDate_(ev.date), isToday: ev.date === t, slots: ev.slots, private: ev.private }));
+  return { ok: true, events: events, privateEvent: invited.length > 0, linkNotFound: !!key && !invited.length && !open.some(ev => ev.id.toLowerCase() === key) };
 }
 
 function register_(req) {
@@ -305,7 +312,7 @@ function dashboard_(req) {
   readEvents_().filter(e => e.date >= from).forEach(e => {
     stats[e.id] = {
       id: e.id, name: e.name, date: e.date, dateLabel: prettyDate_(e.date), open: e.open,
-      spots: e.spots, cars: 0, people: 0, carsIn: 0, peopleIn: 0, cancelled: 0,
+      private: e.private, spots: e.spots, cars: 0, people: 0, carsIn: 0, peopleIn: 0, cancelled: 0,
       slotList: e.slots, bySlot: {}
     };
   });
@@ -389,7 +396,8 @@ function readEvents_() {
       id: String(r[0]).trim(),
       name: String(r[1]).trim(),
       date: dateStr_(r[2]),
-      open: String(r[3]).trim().toUpperCase() === 'YES',
+      open: ['YES', 'PRIVATE'].indexOf(String(r[3]).trim().toUpperCase()) >= 0,
+      private: String(r[3]).trim().toUpperCase() === 'PRIVATE',
       spots: Number(r[4]) || 0,
       slots: parseSlots_(r[5])
     }));

@@ -29,12 +29,18 @@ function mockApi(action, d) {
   const label = ymd => { const p = ymd.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }); };
   const events = [
     { id: 'DEMO-TODAY', name: 'Demo Event (today)', date: today, spots: 150, slots: ['Between 8AM - 10AM', 'Between 10AM - 12 Noon', 'Between 12 Noon - 2 PM', 'After 2PM'] },
-    { id: 'DEMO-SAT', name: 'Demo Saturday Pooja', date: localYmd(sat), spots: 150, slots: [] }
+    { id: 'DEMO-SAT', name: 'Demo Saturday Pooja', date: localYmd(sat), spots: 150, slots: [] },
+    { id: 'DEMO-PRIVATE', name: 'Demo Private Pooja', date: localYmd(sat), spots: 40, slots: [], private: true }
   ];
   const phoneOk = p => { let x = String(p || '').replace(/\D/g, ''); if (x.length === 11 && x[0] === '1') x = x.slice(1); return x.length === 10 ? x : ''; };
   const out = v => new Promise(res => setTimeout(() => res(v), 300));
 
-  if (action === 'events') return out({ ok: true, events: events.map(e => Object.assign({ label: label(e.date), isToday: e.date === today }, e)) });
+  if (action === 'events') {
+    const key = String(d.eventId || '').trim().toLowerCase();
+    const inv = key ? events.filter(e => e.private && e.id.toLowerCase() === key) : [];
+    const shown = inv.length ? inv : events.filter(e => !e.private);
+    return out({ ok: true, privateEvent: inv.length > 0, linkNotFound: !!key && !inv.length && !events.some(e => e.id.toLowerCase() === key), events: shown.map(e => Object.assign({ label: label(e.date), isToday: e.date === today }, e)) });
+  }
 
   if (action === 'register') {
     const ev = events.find(e => e.id === d.eventId); const phone = phoneOk(d.phone); const ppl = parseInt(d.people, 10);
@@ -83,7 +89,7 @@ function mockApi(action, d) {
       const slotRow = (lab, list) => ({ label: lab, cars: list.length, people: list.reduce((a, p) => a + p.people, 0), carsIn: list.filter(p => p.checkedIn).length });
       const slots = order.map(s => slotRow(s, ps.filter(p => p.slot === s)));
       const none = ps.filter(p => !p.slot); if (slots.length && none.length) slots.push(slotRow('Not chosen', none));
-      return { id: e.id, name: e.name, date: e.date, dateLabel: label(e.date), open: true, spots: e.spots, cancelled: all.length - ps.length, cars: ps.length, people: ps.reduce((a, p) => a + p.people, 0), carsIn: inn.length, peopleIn: inn.reduce((a, p) => a + p.people, 0), slots: slots };
+      return { id: e.id, name: e.name, date: e.date, dateLabel: label(e.date), open: true, private: !!e.private, spots: e.spots, cancelled: all.length - ps.length, cars: ps.length, people: ps.reduce((a, p) => a + p.people, 0), carsIn: inn.length, peopleIn: inn.reduce((a, p) => a + p.people, 0), slots: slots };
     });
     const sel = list.some(e => e.id === d.eventId) ? d.eventId : list[0].id;
     const passes = db.passes.filter(p => p.eventId === sel).map(p => ({ code: p.code, name: p.name, phone: p.phone, email: p.email || '', people: p.people, was: p.was == null ? null : p.was, slot: p.slot || '', registered: p.registered || '', arrived: p.checkedIn || '' }));

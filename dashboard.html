@@ -100,6 +100,7 @@ function render() {
     `<option value="${esc(e.id)}"${e.id === selected ? ' selected' : ''}>${e.date === data.today ? 'TODAY — ' : ''}${esc(e.dateLabel)} — ${esc(e.name)}</option>`).join('');
   const e = data.events.find(x => x.id === selected) || evs[0];
   $('#evState').textContent = (e.date < data.today ? 'Past event' : e.open ? 'Registration open' : 'Registration closed') +
+    (e.private ? ' · 🔒 Private (invite link only)' : '') +
     (e.spots ? ` · ${e.spots} parking spots` : '');
   $('#tPeople').textContent = e.people;
   $('#tCars').textContent = e.cars;

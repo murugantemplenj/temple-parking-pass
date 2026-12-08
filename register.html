@@ -23,6 +23,7 @@
   </div>
 
   <form id="form" class="card" hidden autocomplete="on">
+    <div class="hint" id="linkNote" hidden></div>
     <div class="muted">Takes 30 seconds. You need this pass to park at the temple.</div>
     <label for="event">Event</label>
     <select id="event" required></select>
@@ -147,11 +148,15 @@ function showPass(p) {
   window.scrollTo(0, 0);
 }
 
+// Invite link for a private event: register.html?event=<Event ID>
+const INVITE = (new URLSearchParams(location.search).get('event') || '').trim();
 async function loadEvents() {
   try {
-    const r = await api('events');
+    const r = await api('events', INVITE ? { eventId: INVITE } : {});
     const events = (r && r.events) || [];
     EVENTS = events;
+    if (r && r.privateEvent) { $('#linkNote').hidden = false; $('#linkNote').className = 'muted'; $('#linkNote').innerHTML = '🔒 <b>Private event</b> — registration by invitation link.'; }
+    else if (r && r.linkNotFound) { $('#linkNote').hidden = false; $('#linkNote').textContent = 'This invitation link is not open for registration. Please check the link with the temple office.'; }
     if (!events.length) { $('#msg').hidden = false; $('#msg').textContent = 'No events are open for parking registration right now.'; return; }
     $('#event').innerHTML = events.map(e =>
       `<option value="${esc(e.id)}">${e.isToday ? 'TODAY — ' : ''}${esc(e.label)} — ${esc(e.name)}</option>`).join('');
