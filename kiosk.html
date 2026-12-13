@@ -70,6 +70,30 @@
   .acts .danger { background: #fde3e3; color: var(--bad); }
   .volbox .err { grid-column: 1 / -1; margin: 0; min-height: 1.2em; }
   @media (orientation: portrait) { .volbox { grid-template-columns: 1fr; max-width: 460px; } }
+  .forgot { margin: 0; background: #f3e6d6; color: var(--maroon); font-size: clamp(16px, 2.5vh, 22px); font-weight: 600; padding: 1.3vh 22px; border-radius: 14px; flex: none; }
+  .forgot b { font-weight: 800; }
+  .forgot:active { background: #e8d2b6; }
+  /* entry screen: phone number or pass code */
+  .enter { flex: 1; display: grid; grid-template-columns: 1.7fr 1fr; gap: 24px; min-height: 0; }
+  .eleft { background: #fff; border: 3px solid var(--saffron); border-radius: 26px; padding: 2vh 22px; display: flex; flex-direction: column; gap: 1.2vh; min-height: 0; }
+  .eleft h2 { margin: 0; font-size: clamp(22px, 3.6vh, 34px); color: var(--maroon); text-align: center; }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .tabs button { margin: 0; font-size: clamp(16px, 2.6vh, 22px); padding: 1.2vh; background: #f3e6d6; color: var(--maroon); }
+  .tabs button.on { background: var(--maroon); color: #fff; }
+  .edisp { font: 800 clamp(26px, 5vh, 46px)/1.1 ui-monospace, Menlo, monospace; letter-spacing: 2px; text-align: center; border: 2px solid var(--line); border-radius: 14px; padding: 1.2vh; color: var(--ink); }
+  .edisp.empty { color: #bfae9c; font: 600 clamp(17px, 2.8vh, 24px)/1.6 var(--body, sans-serif); letter-spacing: 0; }
+  .ekeys { flex: 1; display: grid; gap: 8px; min-height: 0; }
+  .ekeys.phone { grid-template-columns: repeat(3, 1fr); }
+  .ekeys.code { grid-template-columns: repeat(8, 1fr); }
+  .ekeys button { margin: 0; padding: 0; min-height: 0; font-size: clamp(20px, 4vh, 34px); background: #f3e6d6; color: var(--ink); }
+  .ekeys.code button { font-size: clamp(18px, 3.4vh, 28px); }
+  .ekeys button.wide { grid-column: span 2; font-size: clamp(16px, 2.6vh, 22px); }
+  .ekeys button:active { background: #e8d2b6; }
+  .eright { background: var(--soft, #fcebd3); border-radius: 26px; padding: 2.4vh 22px; display: flex; flex-direction: column; gap: 1.4vh; justify-content: center; }
+  .eright button { margin: 0; font-size: clamp(20px, 3.2vh, 28px); padding: 2vh; }
+  .eright p { margin: 0; font-size: clamp(15px, 2.3vh, 19px); color: var(--muted); }
+  .eright .err { margin: 0; font-size: clamp(16px, 2.4vh, 20px); min-height: 1.3em; }
+  @media (orientation: portrait) { .enter { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; } }
   #gear { position: fixed; right: 10px; bottom: 8px; z-index: 5; background: transparent; color: #b9a796; font-size: 15px; font-weight: 600; padding: 8px 10px; border-radius: 10px; }
   #gear:active { background: #f3e6d6; }
 </style>
@@ -104,6 +128,7 @@
       <svg viewBox="0 0 120 120" aria-hidden="true"><rect x="34" y="6" width="52" height="92" rx="9" fill="#2a1712"/><rect x="38" y="14" width="44" height="76" rx="4" fill="#fff8ee"/><g fill="#2a1712"><rect x="44" y="26" width="12" height="12"/><rect x="64" y="26" width="12" height="12"/><rect x="44" y="46" width="12" height="12"/><rect x="62" y="48" width="5" height="5"/><rect x="70" y="54" width="6" height="5"/><rect x="62" y="58" width="5" height="5"/><rect x="47" y="66" width="26" height="4"/><rect x="47" y="74" width="18" height="4"/></g><path d="M14 112 h92" stroke="#e8891c" stroke-width="6" stroke-linecap="round"/><path d="M44 104 l16 -6 l16 6" stroke="#e8891c" stroke-width="4" fill="none" stroke-linecap="round"/></svg>
       <div class="how" id="howText">Hold the QR code on your phone<br>under the scanner</div>
       <div class="arrow" id="arrow" aria-hidden="true">↓</div>
+      <button type="button" class="forgot" id="forgotBtn">Forgot your QR code? <b>Enter phone number or pass code</b></button>
     </div>
     <div class="regpane">
       <h2>Not registered yet?</h2>
@@ -116,6 +141,24 @@
   </div>
   <div class="foot">Helps us plan parking and prasadam · You are always welcome</div>
   <button id="gear" type="button" aria-label="Volunteer menu">⚙ Volunteer</button>
+</div>
+
+<!-- No QR code: enter the phone number or the 6-character pass code -->
+<div id="sEnter" class="screen" hidden>
+  <div class="enter">
+    <div class="eleft">
+      <h2>Check in without the QR code</h2>
+      <div class="tabs" id="eTabs"><button type="button" data-m="phone" class="on">Phone number</button><button type="button" data-m="code">Pass code</button></div>
+      <div class="edisp empty" id="eDisp"></div>
+      <div class="ekeys phone" id="eKeys"></div>
+    </div>
+    <div class="eright">
+      <button type="button" class="btn" id="eGo">Check in</button>
+      <button type="button" class="btn2" id="eBack">Back</button>
+      <p id="eHelp"></p>
+      <div class="err" id="eErr"></div>
+    </div>
+  </div>
 </div>
 
 <div id="result" hidden>
@@ -135,8 +178,8 @@ lsDel('pp_kcam'); // the camera option was removed
 
 const volOpen = () => !$('#sVol').hidden;
 function home() {
-  $('#result').hidden = true; clearTimeout(resetTimer); clearTimeout(volTimer); busy = false;
-  $('#sVol').hidden = true; document.body.classList.remove('volmode'); $('#sHome').hidden = false;
+  $('#result').hidden = true; clearTimeout(resetTimer); clearTimeout(volTimer); clearTimeout(enterTimer); busy = false;
+  $('#sVol').hidden = true; $('#sEnter').hidden = true; document.body.classList.remove('volmode'); $('#sHome').hidden = false;
 }
 
 /* Show only first name + last initial and the last 4 phone digits: others may be watching */
@@ -153,23 +196,27 @@ function result(status, head, msg, det, secs) {
   else $('#rCount').textContent = '';
 }
 
-async function checkin(code) {
+const SECS = 5; // how long each result stays on screen
+// lookup: { code: 'XK7P4Q' } from a scan or typed code, or { phone: '7325551234' }
+async function checkin(lookup) {
   if (busy) return; busy = true;
   result('WAIT', 'Checking…');
   let r;
-  try { r = await api('checkin', { pin: lsGet(PIN_KEY) || '', code: code }); }
-  catch (e) { result('ERR', 'No connection', 'Please go ahead and park. A volunteer can help.', '', 7); return; }
+  try { r = await api('checkin', Object.assign({ pin: lsGet(PIN_KEY) || '' }, lookup)); }
+  catch (e) { result('ERR', 'No connection', 'Please go ahead and park. A volunteer can help.', '', SECS); return; }
   if (!r.ok && r.status === 'PIN') { lsDel(PIN_KEY); $('#result').hidden = true; busy = false; openVol('The volunteer PIN changed. Please enter the new PIN.'); return; }
-  if (!r.ok) { result('ERR', 'Something went wrong', 'Please go ahead and park. A volunteer can help.', '', 7); return; }
+  if (!r.ok) { result('ERR', 'Something went wrong', 'Please go ahead and park. A volunteer can help.', '', SECS); return; }
   const det = r.name ? shortName(r.name) + ' · ' + (r.people || '?') + (r.people == 1 ? ' person' : ' people') + (r.slot ? '\nArrival: ' + r.slot : '') : '';
   if (r.status === 'OK') {
-    result('OK', 'Welcome! You are checked in', r.cancelled ? 'Your pass had been cancelled, but you are welcome! Please tell a volunteer how many people are in your car.' : 'Please park where the volunteers guide you.', r.cancelled ? shortName(r.name) : det, 6);
+    result('OK', 'Welcome! You are checked in', r.cancelled ? 'Your pass had been cancelled, but you are welcome! Please tell a volunteer how many people are in your car.' : 'Please park where the volunteers guide you.', r.cancelled ? shortName(r.name) : det, SECS);
   } else if (r.status === 'USED') {
-    result('USED', 'Already checked in', (r.message || '') + ' Please go ahead and park.', det, 6);
+    result('USED', 'Already checked in', (r.message || '') + ' Please go ahead and park.', det, SECS);
   } else if (r.status === 'WRONG_DAY') {
-    result('WRONG_DAY', 'This pass is for another day', (r.message || '') + ' Please register for today using the next board, then scan again.', '', 10);
+    result('WRONG_DAY', 'This pass is for another day', (r.message || '') + ' Please register for today using the next board, then scan again.', '', SECS);
+  } else if (lookup.phone) {
+    result('INVALID', 'No pass for today', 'No pass for today with ' + fmtPhone(lookup.phone) + '. Please register using the next board, then check in here.', '', SECS);
   } else {
-    result('INVALID', 'Pass not found', 'Please register using the next board, then scan your new pass here.', '', 10);
+    result('INVALID', 'Pass not found', 'Please register using the next board, then scan your new pass here.', '', SECS);
   }
 }
 
@@ -194,8 +241,49 @@ function onCode(code) {
   code = code.toUpperCase();
   if (code === lastCode && Date.now() - lastAt < 8000) return; // same QR still under the scanner
   lastCode = code; lastAt = Date.now();
-  checkin(code);
+  checkin({ code: code });
 }
+
+/* ---------- forgot the QR code: type the phone number or the pass code ---------- */
+const CODE_KEYS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // the only characters used in pass codes
+let entry = '', eMode = 'phone', enterTimer = null;
+function enterIdle() { clearTimeout(enterTimer); enterTimer = setTimeout(home, 45000); }
+function openEnter() {
+  if (!lsGet(PIN_KEY)) return;
+  $('#sHome').hidden = true; $('#sEnter').hidden = false; setMode('phone');
+}
+function setMode(m) {
+  eMode = m; entry = ''; $('#eErr').textContent = '';
+  [...$('#eTabs').children].forEach(b => b.classList.toggle('on', b.dataset.m === m));
+  const keys = m === 'phone' ? '123456789'.split('').concat(['clr', '0', 'del']) : CODE_KEYS.split('').concat(['clr', 'del']);
+  $('#eKeys').className = 'ekeys ' + m;
+  $('#eKeys').innerHTML = keys.map(k => k === 'clr' ? '<button type="button" data-k="clr"' + (m === 'code' ? ' class="wide"' : '') + '>Clear</button>'
+    : k === 'del' ? '<button type="button" data-k="del"' + (m === 'code' ? ' class="wide"' : '') + '>⌫</button>' : '<button type="button">' + k + '</button>').join('');
+  $('#eHelp').textContent = m === 'phone' ? 'Enter the 10-digit phone number you registered with.' : 'Enter the 6-character code printed under the QR code on your pass, e.g. XK7 P4Q.';
+  drawEntry(); enterIdle();
+}
+function drawEntry() {
+  const d = $('#eDisp');
+  if (!entry) { d.textContent = eMode === 'phone' ? 'Phone number' : 'Pass code'; d.classList.add('empty'); return; }
+  d.classList.remove('empty');
+  if (eMode === 'code') { d.textContent = entry.length > 3 ? entry.slice(0, 3) + ' ' + entry.slice(3) : entry; return; }
+  const p = entry; d.textContent = p.length <= 3 ? '(' + p : p.length <= 6 ? '(' + p.slice(0, 3) + ') ' + p.slice(3) : '(' + p.slice(0, 3) + ') ' + p.slice(3, 6) + '-' + p.slice(6);
+}
+$('#eTabs').onclick = e => { const b = e.target.closest('button'); if (b) setMode(b.dataset.m); };
+$('#eKeys').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const max = eMode === 'phone' ? 10 : 6;
+  if (b.dataset.k === 'clr') entry = ''; else if (b.dataset.k === 'del') entry = entry.slice(0, -1); else if (entry.length < max) entry += b.textContent;
+  $('#eErr').textContent = ''; drawEntry(); enterIdle();
+};
+$('#eGo').onclick = () => {
+  if (eMode === 'phone' && entry.length !== 10) { $('#eErr').textContent = 'Please enter all 10 digits.'; enterIdle(); return; }
+  if (eMode === 'code' && entry.length !== 6) { $('#eErr').textContent = 'The pass code has 6 characters.'; enterIdle(); return; }
+  clearTimeout(enterTimer);
+  checkin(eMode === 'phone' ? { phone: entry } : { code: entry });
+};
+$('#eBack').onclick = home;
+$('#forgotBtn').onclick = openEnter;
 
 /* ---------- volunteer panel ---------- */
 let pin = '', volMode = 'start', volTimer = null;
