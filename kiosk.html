@@ -9,7 +9,6 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="manifest" href="kiosk.webmanifest">
 <meta name="theme-color" content="#7a1f1f">
-<script src="lib/html5-qrcode.min.js"></script>
 <script src="config.js"></script>
 <style>
   html, body { height: 100%; }
@@ -29,7 +28,6 @@
   .arrow { font-size: clamp(36px, 6vh, 64px); line-height: 1; color: var(--saffron); animation: bob 1.4s ease-in-out infinite; }
   @keyframes bob { 50% { transform: translateY(10px); } }
   @media (prefers-reduced-motion: reduce) { .arrow { animation: none; } }
-  #reader { width: 100%; max-width: 360px; border-radius: 14px; overflow: hidden; background: #000; }
   .regpane { background: var(--soft, #fcebd3); border-radius: 26px; padding: 2.4vh 26px; display: flex; flex-direction: column; gap: 1.6vh; justify-content: center; min-height: 0; overflow: hidden; }
   .regpane h2 { margin: 0; font-size: clamp(24px, 4.2vh, 40px); line-height: 1.1; color: var(--maroon); font-weight: 900; }
   .regpane ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 1.4vh; counter-reset: s; }
@@ -55,9 +53,25 @@
   #result .det { font-size: 34px; font-weight: 800; margin-top: 18px; white-space: pre-line; line-height: 1.35; }
   #result .count { margin-top: 26px; font-size: 18px; opacity: .85; }
 
-  /* setup (volunteer only) */
-  .setup { max-width: 520px; margin: 30px auto; width: calc(100% - 40px); }
-  .setup p { font-size: 15px; }
+  /* volunteer panel: own number pad, so the PIN works in full screen and with the scanner plugged in */
+  body.volmode .khead, body.volmode .kband { display: none; }
+  #sVol { flex: 1; display: flex; align-items: center; justify-content: center; padding: 16px; min-height: 0; overflow: auto; }
+  .volbox { background: #fff; border: 1px solid var(--line); border-radius: 20px; padding: 18px 22px; width: 100%; max-width: 760px;
+         display: grid; grid-template-columns: 1fr 1fr; gap: 10px 26px; align-items: start; }
+  .volbox h2 { grid-column: 1 / -1; margin: 0; color: var(--maroon); font-size: 24px; }
+  .volbox .note { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: 15px; }
+  .dots { font: 800 30px/1 ui-monospace, Menlo, monospace; letter-spacing: 8px; text-align: center; border: 2px solid var(--line); border-radius: 12px; padding: 12px; min-height: 58px; color: var(--ink); }
+  .dots.empty { color: #bfae9c; font: 600 18px/34px var(--body, sans-serif); letter-spacing: 0; }
+  .pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+  .pad button { font-size: 26px; padding: 12px 0; background: #f3e6d6; color: var(--ink); margin: 0; }
+  .pad button:active { background: #e8d2b6; }
+  .acts { display: grid; gap: 10px; align-content: start; }
+  .acts button { margin: 0; width: 100%; font-size: 19px; padding: 15px; }
+  .acts .danger { background: #fde3e3; color: var(--bad); }
+  .volbox .err { grid-column: 1 / -1; margin: 0; min-height: 1.2em; }
+  @media (orientation: portrait) { .volbox { grid-template-columns: 1fr; max-width: 460px; } }
+  #gear { position: fixed; right: 10px; bottom: 8px; z-index: 5; background: transparent; color: #b9a796; font-size: 15px; font-weight: 600; padding: 8px 10px; border-radius: 10px; }
+  #gear:active { background: #f3e6d6; }
 </style>
 </head>
 <body>
@@ -65,18 +79,20 @@
 <div class="khead"><img id="logo" src="img/logo-wide.png" alt="Arulmigu Dhandayuthapani Swamy Temple, New Jersey"></div>
 <div class="kband"><div class="ev" id="evLine">Parking Check-in</div></div>
 
-<!-- Volunteer setup: PIN, full screen, optional camera. Open later by tapping the logo 5 times. -->
-<div id="sSetup" hidden>
-  <div class="card setup">
-    <b style="font-size:20px">Kiosk setup (volunteers only)</b>
-    <p class="muted">Enter the volunteer PIN once. This tablet remembers it. To come back here later, tap the temple logo 5 times quickly.</p>
-    <label for="pin">Volunteer PIN</label>
-    <input id="pin" type="password" inputmode="numeric" autocomplete="off">
-    <button class="btn" id="pinSave">Start kiosk</button>
-    <button class="btn2" id="fullBtn">Full screen</button>
-    <button class="btn2" id="camBtn">Use the tablet camera instead of a scanner</button>
-    <button class="btn2" id="forget" hidden>Remove PIN from this tablet</button>
-    <div class="err" id="pinErr"></div>
+<!-- Volunteer panel. First run: enter PIN and start. Later: the ⚙ button (or 5 taps on the logo) asks for the PIN, then shows the menu. -->
+<div id="sVol" hidden>
+  <div class="volbox">
+    <h2 id="vTitle">Kiosk setup · volunteers only</h2>
+    <p class="note" id="vNote"></p>
+    <div id="vPinBox">
+      <div class="dots empty" id="dots">Volunteer PIN</div>
+      <div class="pad" id="pad">
+        <button>1</button><button>2</button><button>3</button><button>4</button><button>5</button><button>6</button>
+        <button>7</button><button>8</button><button>9</button><button data-k="clr">Clear</button><button>0</button><button data-k="del">⌫</button>
+      </div>
+    </div>
+    <div class="acts" id="vActs"></div>
+    <div class="err" id="vErr"></div>
   </div>
 </div>
 
@@ -88,7 +104,6 @@
       <svg viewBox="0 0 120 120" aria-hidden="true"><rect x="34" y="6" width="52" height="92" rx="9" fill="#2a1712"/><rect x="38" y="14" width="44" height="76" rx="4" fill="#fff8ee"/><g fill="#2a1712"><rect x="44" y="26" width="12" height="12"/><rect x="64" y="26" width="12" height="12"/><rect x="44" y="46" width="12" height="12"/><rect x="62" y="48" width="5" height="5"/><rect x="70" y="54" width="6" height="5"/><rect x="62" y="58" width="5" height="5"/><rect x="47" y="66" width="26" height="4"/><rect x="47" y="74" width="18" height="4"/></g><path d="M14 112 h92" stroke="#e8891c" stroke-width="6" stroke-linecap="round"/><path d="M44 104 l16 -6 l16 6" stroke="#e8891c" stroke-width="4" fill="none" stroke-linecap="round"/></svg>
       <div class="how" id="howText">Hold the QR code on your phone<br>under the scanner</div>
       <div class="arrow" id="arrow" aria-hidden="true">↓</div>
-      <div id="reader" hidden></div>
     </div>
     <div class="regpane">
       <h2>Not registered yet?</h2>
@@ -100,6 +115,7 @@
     </div>
   </div>
   <div class="foot">Helps us plan parking and prasadam · You are always welcome</div>
+  <button id="gear" type="button" aria-label="Volunteer menu">⚙ Volunteer</button>
 </div>
 
 <div id="result" hidden>
@@ -112,14 +128,15 @@
 
 <script>
 const $ = s => document.querySelector(s);
-const PIN_KEY = 'pp_kpin', CAM_KEY = 'pp_kcam';
-let busy = false, resetTimer = null, lastCode = '', lastAt = 0, scanner = null, camOn = false;
+const PIN_KEY = 'pp_kpin';
+let busy = false, resetTimer = null, lastCode = '', lastAt = 0;
 if (DEMO) $('#demo').hidden = false;
+lsDel('pp_kcam'); // the camera option was removed
 
+const volOpen = () => !$('#sVol').hidden;
 function home() {
-  $('#result').hidden = true; clearTimeout(resetTimer); busy = false;
-  $('#sSetup').hidden = true; $('#sHome').hidden = false;
-  if (camOn && scanner) try { scanner.resume(); } catch (e) {}
+  $('#result').hidden = true; clearTimeout(resetTimer); clearTimeout(volTimer); busy = false;
+  $('#sVol').hidden = true; document.body.classList.remove('volmode'); $('#sHome').hidden = false;
 }
 
 /* Show only first name + last initial and the last 4 phone digits: others may be watching */
@@ -138,12 +155,11 @@ function result(status, head, msg, det, secs) {
 
 async function checkin(code) {
   if (busy) return; busy = true;
-  if (camOn && scanner) try { scanner.pause(true); } catch (e) {}
   result('WAIT', 'Checking…');
   let r;
   try { r = await api('checkin', { pin: lsGet(PIN_KEY) || '', code: code }); }
   catch (e) { result('ERR', 'No connection', 'Please go ahead and park. A volunteer can help.', '', 7); return; }
-  if (!r.ok && r.status === 'PIN') { lsDel(PIN_KEY); $('#result').hidden = true; busy = false; setup('The volunteer PIN changed. Please enter the new PIN.'); return; }
+  if (!r.ok && r.status === 'PIN') { lsDel(PIN_KEY); $('#result').hidden = true; busy = false; openVol('The volunteer PIN changed. Please enter the new PIN.'); return; }
   if (!r.ok) { result('ERR', 'Something went wrong', 'Please go ahead and park. A volunteer can help.', '', 7); return; }
   const det = r.name ? shortName(r.name) + ' · ' + (r.people || '?') + (r.people == 1 ? ' person' : ' people') + (r.slot ? '\nArrival: ' + r.slot : '') : '';
   if (r.status === 'OK') {
@@ -160,7 +176,7 @@ async function checkin(code) {
 /* ---------- QR from the USB / Bluetooth barcode scanner (it types like a keyboard, then Enter) ---------- */
 let buf = '', bufAt = 0;
 document.addEventListener('keydown', e => {
-  if (!$('#sSetup').hidden) return;            // typing the PIN
+  if (volOpen()) return;                       // volunteer panel handles its own keys
   const now = Date.now();
   if (now - bufAt > 300) buf = '';
   bufAt = now;
@@ -174,49 +190,86 @@ document.addEventListener('keydown', e => {
 }, true);
 
 function onCode(code) {
-  if (!$('#sSetup').hidden || !lsGet(PIN_KEY)) return;
+  if (volOpen() || !lsGet(PIN_KEY)) return;
   code = code.toUpperCase();
   if (code === lastCode && Date.now() - lastAt < 8000) return; // same QR still under the scanner
   lastCode = code; lastAt = Date.now();
   checkin(code);
 }
 
-/* ---------- optional: tablet's front camera instead of a scanner ---------- */
-async function startCam() {
-  if (!window.Html5Qrcode) return;
-  $('#reader').hidden = false; $('#arrow').hidden = true;
-  $('#howText').innerHTML = 'Hold the QR code on your phone<br>in front of the camera';
-  scanner = scanner || new Html5Qrcode('reader');
-  try {
-    await scanner.start({ facingMode: 'user' }, { fps: 10, qrbox: { width: 220, height: 220 } }, text => onCode((text.match(/[?&]c=([A-Za-z0-9-]+)/) || [, text])[1]));
-    camOn = true;
-  } catch (e) { stopCam(); }
-}
-async function stopCam() {
-  if (scanner && camOn) try { await scanner.stop(); } catch (e) {}
-  camOn = false; $('#reader').hidden = true; $('#arrow').hidden = false;
-  $('#howText').innerHTML = 'Hold the QR code on your phone<br>under the scanner';
-}
-function syncCamBtn() { $('#camBtn').textContent = lsGet(CAM_KEY) ? 'Use the barcode scanner (turn camera off)' : 'Use the tablet camera instead of a scanner'; }
-$('#camBtn').onclick = async () => { if (lsGet(CAM_KEY)) { lsDel(CAM_KEY); await stopCam(); } else lsSet(CAM_KEY, '1'); syncCamBtn(); };
+/* ---------- volunteer panel ---------- */
+let pin = '', volMode = 'start', volTimer = null;
+const inFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+function goFull() { const d = document.documentElement; try { const p = (d.requestFullscreen || d.webkitRequestFullscreen).call(d); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
+function leaveFull() { try { if (inFull()) { const p = (document.exitFullscreen || document.webkitExitFullscreen).call(document); if (p && p.catch) p.catch(() => {}); } } catch (e) {} }
 
-/* ---------- setup and hidden volunteer access ---------- */
-function setup(msg) {
-  $('#sHome').hidden = true; $('#sSetup').hidden = false;
-  $('#pin').value = ''; $('#pinErr').textContent = msg || '';
-  $('#forget').hidden = !lsGet(PIN_KEY); syncCamBtn();
+function drawPin() { const d = $('#dots'); d.textContent = pin ? '•'.repeat(pin.length) : 'Volunteer PIN'; d.classList.toggle('empty', !pin); }
+function acts(list) {
+  const a = $('#vActs'); a.innerHTML = '';
+  list.forEach(([label, fn, cls]) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.className = cls || 'btn2'; b.onclick = fn; a.appendChild(b); });
 }
-$('#pinSave').onclick = () => {
-  const p = $('#pin').value.trim();
-  if (!p && !lsGet(PIN_KEY)) { $('#pinErr').textContent = 'Enter the volunteer PIN.'; return; }
-  if (p) lsSet(PIN_KEY, p);
-  $('#pin').blur(); start();
+function volIdle() { clearTimeout(volTimer); if (lsGet(PIN_KEY)) volTimer = setTimeout(home, 60000); } // never leave the menu open
+
+// Opens the panel. No PIN saved: first-run setup. PIN saved: ask for it before showing the menu.
+function openVol(msg) {
+  $('#result').hidden = true; clearTimeout(resetTimer); busy = false;
+  $('#sHome').hidden = true; $('#sVol').hidden = false; document.body.classList.add('volmode');
+  pin = ''; drawPin(); $('#vErr').textContent = msg || ''; $('#vPinBox').hidden = false;
+  if (!lsGet(PIN_KEY)) {
+    volMode = 'start';
+    $('#vTitle').textContent = 'Kiosk setup · volunteers only';
+    $('#vNote').textContent = 'Enter the volunteer PIN on the number pad, then tap Start. The tablet remembers it.';
+    acts([['Start kiosk (full screen)', submitPin, 'btn'], ['Start without full screen', () => submitPin(false)]]);
+  } else {
+    volMode = 'unlock';
+    $('#vTitle').textContent = 'Volunteer menu';
+    $('#vNote').textContent = 'Enter the volunteer PIN to open the menu.';
+    acts([['Open menu', submitPin, 'btn'], ['Back to kiosk', home]]);
+  }
+  volIdle();
+}
+function showMenu() {
+  volMode = 'menu'; $('#vPinBox').hidden = true; $('#vErr').textContent = '';
+  $('#vTitle').textContent = 'Volunteer menu'; $('#vNote').textContent = '';
+  acts([
+    ['Back to kiosk', home, 'btn'],
+    [inFull() ? 'Exit full screen' : 'Full screen', () => { inFull() ? leaveFull() : goFull(); setTimeout(showMenu, 300); }],
+    ['Sign out (remove PIN from this tablet)', () => { lsDel(PIN_KEY); leaveFull(); openVol('Signed out. Enter the PIN to start the kiosk again.'); }, 'danger']
+  ]);
+  volIdle();
+}
+async function submitPin(full) {
+  if (volMode === 'menu') return;
+  if (!pin) { $('#vErr').textContent = 'Enter the volunteer PIN.'; return; }
+  if (volMode === 'unlock') {
+    if (pin === lsGet(PIN_KEY)) showMenu(); else { pin = ''; drawPin(); $('#vErr').textContent = 'Wrong PIN.'; }
+    return;
+  }
+  if (full !== false) goFull();                 // must run straight from the tap
+  $('#vErr').textContent = 'Checking PIN…';
+  try {
+    // Asks the server with an empty pass code: a wrong PIN says so, a right PIN just says "not a pass". Nothing is saved.
+    const r = await api('checkin', { pin: pin, code: '' });
+    if (r && r.status === 'PIN') { leaveFull(); pin = ''; drawPin(); $('#vErr').textContent = 'Wrong PIN. Please try again.'; return; }
+  } catch (e) { /* offline: accept it; a wrong PIN shows up at the first scan */ }
+  lsSet(PIN_KEY, pin); pin = ''; start();
+}
+$('#pad').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.k === 'clr') pin = ''; else if (b.dataset.k === 'del') pin = pin.slice(0, -1); else if (pin.length < 12) pin += b.textContent;
+  drawPin(); $('#vErr').textContent = ''; volIdle();
 };
-$('#pin').onkeydown = e => { if (e.key === 'Enter') $('#pinSave').click(); };
-$('#forget').onclick = () => { lsDel(PIN_KEY); setup('PIN removed from this tablet.'); };
-$('#fullBtn').onclick = () => { const d = document.documentElement; (d.requestFullscreen || d.webkitRequestFullscreen || (() => {})).call(d); };
+document.addEventListener('keydown', e => {   // a hardware keyboard works too
+  if (!volOpen() || volMode === 'menu') return;
+  if (/^[0-9]$/.test(e.key) && pin.length < 12) pin += e.key;
+  else if (e.key === 'Backspace') pin = pin.slice(0, -1);
+  else if (e.key === 'Enter') { submitPin(); e.preventDefault(); return; }
+  else return;
+  e.preventDefault(); drawPin(); volIdle();
+});
+$('#gear').onclick = () => openVol();
 let taps = 0, tapAt = 0;
-$('#logo').onclick = () => { const n = Date.now(); taps = n - tapAt < 800 ? taps + 1 : 1; tapAt = n; if (taps >= 5) { taps = 0; stopCam(); setup(); } };
+$('#logo').onclick = () => { const n = Date.now(); taps = n - tapAt < 800 ? taps + 1 : 1; tapAt = n; if (taps >= 5) { taps = 0; openVol(); } };
 
 /* Show today's event name when it is a public event. Private events are not listed,
    but their passes still check in: the server checks every pass against today's date. */
@@ -230,14 +283,14 @@ async function loadEvent() {
 }
 setInterval(loadEvent, 10 * 60 * 1000);
 
-function start() { home(); loadEvent(); if (lsGet(CAM_KEY)) startCam(); }
+function start() { home(); loadEvent(); }
 
 // Keep the screen on
 async function wake() { try { if (navigator.wakeLock) await navigator.wakeLock.request('screen'); } catch (e) {} }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wake(); });
 wake();
 
-if (lsGet(PIN_KEY)) start(); else { setup(); loadEvent(); }
+if (lsGet(PIN_KEY)) start(); else { openVol(); loadEvent(); }
 </script>
 </body>
 </html>
