@@ -1,0 +1,14 @@
+{
+  "name": "Temple Parking Check-in",
+  "short_name": "Parking Kiosk",
+  "start_url": "kiosk.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#fff8ee",
+  "theme_color": "#7a1f1f",
+  "icons": [
+    { "src": "img/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "img/logo-round.png", "sizes": "256x256", "type": "image/png", "purpose": "any" }
+  ]
+}

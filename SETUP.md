@@ -68,6 +68,16 @@ Add one row in the **Events** tab:
 - **Passes are saved on the devotee's phone.** Reopening `register.html` shows "Your parking passes".
 - **History:** the **History** tab gets one line for every registration, change, cancellation, check-in and gate count change: time, pass, who did it (Devotee or Volunteer), people before and after, arrival time, and what changed. Use the filter (Data → Create a filter) on the Code or Phone column to see one pass's story. Re-registering with nothing changed and second scans are not logged.
 
+## Check-in kiosk (tablet + barcode scanner)
+For an unattended entrance: devotees scan their own pass. Page: **https://parking.murugankovilnj.org/kiosk.html**
+- **Hardware:** an Android tablet (e.g. Samsung), a 2D QR barcode scanner that works as a USB keyboard ("HID" mode) and reads phone screens, a USB-C adapter (or USB-C hub with charging pass-through), a tablet stand, Wi-Fi or a hotspot. No scanner? The tablet's front camera can be used instead (set in kiosk setup).
+- **Setup (once per tablet):** open the kiosk link in Chrome → enter the **volunteer PIN** → **Start kiosk**. Chrome menu → **Add to Home screen**, then open it from the home screen icon (full screen). Plug in the scanner and test with a pass.
+- **Tablet settings:** Settings → Display → Screen timeout = longest (the page also tries to keep the screen on); keep the tablet charging; Settings → General management → Physical keyboard → turn **Show on-screen keyboard** on (so the PIN box still works with a scanner plugged in); optionally **Pin windows / App pinning** (Settings → Security) so devotees can't leave the page.
+- **Volunteer menu:** tap the temple logo **5 times quickly** → change PIN, full screen, camera instead of scanner.
+- **What devotees see:** green = checked in (first name + last initial, people, arrival time); amber = already checked in; red = pass for another day or not found → "register using the next board". The screen resets by itself. The same pass held under the scanner is ignored for 8 seconds.
+- **Next board:** put a registration poster (QR to `https://parking.murugankovilnj.org/`) right next to the kiosk.
+- Kiosk check-ins appear on the dashboard and in History like volunteer scans. Head counts can't be changed at the kiosk; a volunteer can fix them with the scanner.
+
 ## Admin pages and PINs
 - **Dashboard (admin):** https://parking.murugankovilnj.org/dashboard.html — uses the **ADMIN_PIN**.
 - **Scanner (volunteers):** https://parking.murugankovilnj.org/scan.html — uses the **VOLUNTEER_PIN**.

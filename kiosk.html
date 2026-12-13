@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Parking Check-in</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" type="image/png" href="img/favicon.png">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="manifest" href="kiosk.webmanifest">
+<meta name="theme-color" content="#7a1f1f">
+<script src="lib/html5-qrcode.min.js"></script>
+<script src="config.js"></script>
+<style>
+  html, body { height: 100%; }
+  body { display: flex; flex-direction: column; overflow: hidden; user-select: none; -webkit-user-select: none; background: var(--cream); }
+  .khead { background: #fff; text-align: center; padding: 1.4vh 20px 1vh; flex: none; }
+  .khead img { height: clamp(60px, 13vh, 140px); width: auto; max-width: 92%; }
+  .kband { background: var(--maroon); color: #fff; text-align: center; border-bottom: 6px solid var(--saffron); padding: 1.2vh 20px; flex: none; }
+  .kband .ev { font-size: clamp(18px, 2.8vh, 26px); font-weight: 700; }
+  .kband .ev span { color: #ffd39a; font-weight: 600; }
+  .screen { flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 2.4vh 28px 1.6vh; gap: 1.8vh; }
+  .main { flex: 1; display: grid; grid-template-columns: 1.35fr 1fr; gap: 24px; min-height: 0; }
+  .scanpane { background: #fff; border: 3px solid var(--saffron); border-radius: 26px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 2vh 22px; gap: 1.4vh; min-height: 0; overflow: hidden; }
+  .scanpane h1 { margin: 0; font-size: clamp(30px, 6.4vh, 64px); line-height: 1.08; font-weight: 900; color: var(--maroon); }
+  .scanpane h1 em { font-style: normal; color: var(--saffron); }
+  .scanpane .how { font-size: clamp(18px, 3vh, 28px); color: var(--ink); font-weight: 600; }
+  .scanpane svg { width: auto; height: clamp(70px, 19vh, 230px); flex: none; }
+  .arrow { font-size: clamp(36px, 6vh, 64px); line-height: 1; color: var(--saffron); animation: bob 1.4s ease-in-out infinite; }
+  @keyframes bob { 50% { transform: translateY(10px); } }
+  @media (prefers-reduced-motion: reduce) { .arrow { animation: none; } }
+  #reader { width: 100%; max-width: 360px; border-radius: 14px; overflow: hidden; background: #000; }
+  .regpane { background: var(--soft, #fcebd3); border-radius: 26px; padding: 2.4vh 26px; display: flex; flex-direction: column; gap: 1.6vh; justify-content: center; min-height: 0; overflow: hidden; }
+  .regpane h2 { margin: 0; font-size: clamp(24px, 4.2vh, 40px); line-height: 1.1; color: var(--maroon); font-weight: 900; }
+  .regpane ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 1.4vh; counter-reset: s; }
+  .regpane li { display: grid; grid-template-columns: 48px 1fr; gap: 14px; align-items: center; font-size: clamp(17px, 2.9vh, 26px); line-height: 1.3; color: var(--ink); counter-increment: s; }
+  .regpane li::before { content: counter(s); width: 48px; height: 48px; border-radius: 50%; background: var(--saffron); color: #fff; font-size: 26px; font-weight: 900; display: grid; place-items: center; }
+  .regpane b { color: var(--maroon); }
+  .regpane .next { font-size: 1.3em; font-weight: 900; color: var(--maroon); }
+  .foot { text-align: center; font-size: clamp(14px, 2.1vh, 20px); color: var(--muted); flex: none; }
+  @media (orientation: portrait) {
+    .main { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1.4fr) minmax(0, 1fr); }
+    .scanpane h1 { font-size: clamp(30px, 4.6vh, 64px); }
+    .scanpane svg { height: clamp(70px, 12vh, 230px); }
+    .regpane li { font-size: clamp(17px, 2.3vh, 26px); }
+  }
+
+  /* result overlay */
+  #result { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; color: #fff; padding: 30px; }
+  #result.OK { background: var(--ok); } #result.USED { background: var(--warn); }
+  #result.WRONG_DAY, #result.INVALID, #result.ERR { background: var(--bad); } #result.WAIT { background: #555; }
+  #result .icon { font-size: 140px; line-height: 1; font-weight: 900; }
+  #result .head { font-size: 64px; font-weight: 900; margin: 10px 0 8px; }
+  #result .msg { font-size: 30px; max-width: 900px; line-height: 1.3; }
+  #result .det { font-size: 34px; font-weight: 800; margin-top: 18px; white-space: pre-line; line-height: 1.35; }
+  #result .count { margin-top: 26px; font-size: 18px; opacity: .85; }
+
+  /* setup (volunteer only) */
+  .setup { max-width: 520px; margin: 30px auto; width: calc(100% - 40px); }
+  .setup p { font-size: 15px; }
+</style>
+</head>
+<body>
+<div id="demo" class="demo" hidden>DEMO MODE — demo volunteer PIN is 246810</div>
+<div class="khead"><img id="logo" src="img/logo-wide.png" alt="Arulmigu Dhandayuthapani Swamy Temple, New Jersey"></div>
+<div class="kband"><div class="ev" id="evLine">Parking Check-in</div></div>
+
+<!-- Volunteer setup: PIN, full screen, optional camera. Open later by tapping the logo 5 times. -->
+<div id="sSetup" hidden>
+  <div class="card setup">
+    <b style="font-size:20px">Kiosk setup (volunteers only)</b>
+    <p class="muted">Enter the volunteer PIN once. This tablet remembers it. To come back here later, tap the temple logo 5 times quickly.</p>
+    <label for="pin">Volunteer PIN</label>
+    <input id="pin" type="password" inputmode="numeric" autocomplete="off">
+    <button class="btn" id="pinSave">Start kiosk</button>
+    <button class="btn2" id="fullBtn">Full screen</button>
+    <button class="btn2" id="camBtn">Use the tablet camera instead of a scanner</button>
+    <button class="btn2" id="forget" hidden>Remove PIN from this tablet</button>
+    <div class="err" id="pinErr"></div>
+  </div>
+</div>
+
+<!-- Home -->
+<div id="sHome" class="screen" hidden>
+  <div class="main">
+    <div class="scanpane">
+      <h1>Scan your <em>Parking Pass</em><br>to Check in</h1>
+      <svg viewBox="0 0 120 120" aria-hidden="true"><rect x="34" y="6" width="52" height="92" rx="9" fill="#2a1712"/><rect x="38" y="14" width="44" height="76" rx="4" fill="#fff8ee"/><g fill="#2a1712"><rect x="44" y="26" width="12" height="12"/><rect x="64" y="26" width="12" height="12"/><rect x="44" y="46" width="12" height="12"/><rect x="62" y="48" width="5" height="5"/><rect x="70" y="54" width="6" height="5"/><rect x="62" y="58" width="5" height="5"/><rect x="47" y="66" width="26" height="4"/><rect x="47" y="74" width="18" height="4"/></g><path d="M14 112 h92" stroke="#e8891c" stroke-width="6" stroke-linecap="round"/><path d="M44 104 l16 -6 l16 6" stroke="#e8891c" stroke-width="4" fill="none" stroke-linecap="round"/></svg>
+      <div class="how" id="howText">Hold the QR code on your phone<br>under the scanner</div>
+      <div class="arrow" id="arrow" aria-hidden="true">↓</div>
+      <div id="reader" hidden></div>
+    </div>
+    <div class="regpane">
+      <h2>Not registered yet?</h2>
+      <ol>
+        <li><span>Look at the <span class="next">next board →</span></span></li>
+        <li><span>Scan its QR code with <b>your own phone</b> and register (30 seconds)</span></li>
+        <li><span>Come back and scan your new pass <b>here</b> to check in</span></li>
+      </ol>
+    </div>
+  </div>
+  <div class="foot">Helps us plan parking and prasadam · You are always welcome</div>
+</div>
+
+<div id="result" hidden>
+  <div class="icon" id="rIcon"></div>
+  <div class="head" id="rHead"></div>
+  <div class="msg" id="rMsg"></div>
+  <div class="det" id="rDet"></div>
+  <div class="count" id="rCount"></div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const PIN_KEY = 'pp_kpin', CAM_KEY = 'pp_kcam';
+let busy = false, resetTimer = null, lastCode = '', lastAt = 0, scanner = null, camOn = false;
+if (DEMO) $('#demo').hidden = false;
+
+function home() {
+  $('#result').hidden = true; clearTimeout(resetTimer); busy = false;
+  $('#sSetup').hidden = true; $('#sHome').hidden = false;
+  if (camOn && scanner) try { scanner.resume(); } catch (e) {}
+}
+
+/* Show only first name + last initial and the last 4 phone digits: others may be watching */
+function shortName(n) { const p = String(n || '').trim().split(/\s+/); return p.length > 1 ? p[0] + ' ' + p[p.length - 1][0] + '.' : p[0]; }
+
+/* ---------- result screen, returns to the start by itself ---------- */
+function result(status, head, msg, det, secs) {
+  const icons = { OK: '✓', USED: '!', WRONG_DAY: '✕', INVALID: '✕', ERR: '!', WAIT: '…' };
+  const r = $('#result'); r.className = status; r.hidden = false;
+  $('#rIcon').textContent = icons[status] || '';
+  $('#rHead').textContent = head; $('#rMsg').textContent = msg || ''; $('#rDet').textContent = det || '';
+  clearTimeout(resetTimer);
+  if (secs) { let n = secs; const tick = () => { $('#rCount').textContent = 'Next car in ' + n + 's'; if (n-- <= 0) home(); else resetTimer = setTimeout(tick, 1000); }; tick(); }
+  else $('#rCount').textContent = '';
+}
+
+async function checkin(code) {
+  if (busy) return; busy = true;
+  if (camOn && scanner) try { scanner.pause(true); } catch (e) {}
+  result('WAIT', 'Checking…');
+  let r;
+  try { r = await api('checkin', { pin: lsGet(PIN_KEY) || '', code: code }); }
+  catch (e) { result('ERR', 'No connection', 'Please go ahead and park. A volunteer can help.', '', 7); return; }
+  if (!r.ok && r.status === 'PIN') { lsDel(PIN_KEY); $('#result').hidden = true; busy = false; setup('The volunteer PIN changed. Please enter the new PIN.'); return; }
+  if (!r.ok) { result('ERR', 'Something went wrong', 'Please go ahead and park. A volunteer can help.', '', 7); return; }
+  const det = r.name ? shortName(r.name) + ' · ' + (r.people || '?') + (r.people == 1 ? ' person' : ' people') + (r.slot ? '\nArrival: ' + r.slot : '') : '';
+  if (r.status === 'OK') {
+    result('OK', 'Welcome! You are checked in', r.cancelled ? 'Your pass had been cancelled, but you are welcome! Please tell a volunteer how many people are in your car.' : 'Please park where the volunteers guide you.', r.cancelled ? shortName(r.name) : det, 6);
+  } else if (r.status === 'USED') {
+    result('USED', 'Already checked in', (r.message || '') + ' Please go ahead and park.', det, 6);
+  } else if (r.status === 'WRONG_DAY') {
+    result('WRONG_DAY', 'This pass is for another day', (r.message || '') + ' Please register for today using the next board, then scan again.', '', 10);
+  } else {
+    result('INVALID', 'Pass not found', 'Please register using the next board, then scan your new pass here.', '', 10);
+  }
+}
+
+/* ---------- QR from the USB / Bluetooth barcode scanner (it types like a keyboard, then Enter) ---------- */
+let buf = '', bufAt = 0;
+document.addEventListener('keydown', e => {
+  if (!$('#sSetup').hidden) return;            // typing the PIN
+  const now = Date.now();
+  if (now - bufAt > 300) buf = '';
+  bufAt = now;
+  if (e.key === 'Enter' || e.key === 'Tab') {
+    const t = buf.trim(); buf = '';
+    const m = t.match(/[?&]c=([A-Za-z0-9-]+)/);
+    if (m || /^[A-Za-z0-9]{6}$/.test(t)) { e.preventDefault(); onCode(m ? m[1] : t); }
+    return;
+  }
+  if (e.key.length === 1) { buf += e.key; e.preventDefault(); }
+}, true);
+
+function onCode(code) {
+  if (!$('#sSetup').hidden || !lsGet(PIN_KEY)) return;
+  code = code.toUpperCase();
+  if (code === lastCode && Date.now() - lastAt < 8000) return; // same QR still under the scanner
+  lastCode = code; lastAt = Date.now();
+  checkin(code);
+}
+
+/* ---------- optional: tablet's front camera instead of a scanner ---------- */
+async function startCam() {
+  if (!window.Html5Qrcode) return;
+  $('#reader').hidden = false; $('#arrow').hidden = true;
+  $('#howText').innerHTML = 'Hold the QR code on your phone<br>in front of the camera';
+  scanner = scanner || new Html5Qrcode('reader');
+  try {
+    await scanner.start({ facingMode: 'user' }, { fps: 10, qrbox: { width: 220, height: 220 } }, text => onCode((text.match(/[?&]c=([A-Za-z0-9-]+)/) || [, text])[1]));
+    camOn = true;
+  } catch (e) { stopCam(); }
+}
+async function stopCam() {
+  if (scanner && camOn) try { await scanner.stop(); } catch (e) {}
+  camOn = false; $('#reader').hidden = true; $('#arrow').hidden = false;
+  $('#howText').innerHTML = 'Hold the QR code on your phone<br>under the scanner';
+}
+function syncCamBtn() { $('#camBtn').textContent = lsGet(CAM_KEY) ? 'Use the barcode scanner (turn camera off)' : 'Use the tablet camera instead of a scanner'; }
+$('#camBtn').onclick = async () => { if (lsGet(CAM_KEY)) { lsDel(CAM_KEY); await stopCam(); } else lsSet(CAM_KEY, '1'); syncCamBtn(); };
+
+/* ---------- setup and hidden volunteer access ---------- */
+function setup(msg) {
+  $('#sHome').hidden = true; $('#sSetup').hidden = false;
+  $('#pin').value = ''; $('#pinErr').textContent = msg || '';
+  $('#forget').hidden = !lsGet(PIN_KEY); syncCamBtn();
+}
+$('#pinSave').onclick = () => {
+  const p = $('#pin').value.trim();
+  if (!p && !lsGet(PIN_KEY)) { $('#pinErr').textContent = 'Enter the volunteer PIN.'; return; }
+  if (p) lsSet(PIN_KEY, p);
+  $('#pin').blur(); start();
+};
+$('#pin').onkeydown = e => { if (e.key === 'Enter') $('#pinSave').click(); };
+$('#forget').onclick = () => { lsDel(PIN_KEY); setup('PIN removed from this tablet.'); };
+$('#fullBtn').onclick = () => { const d = document.documentElement; (d.requestFullscreen || d.webkitRequestFullscreen || (() => {})).call(d); };
+let taps = 0, tapAt = 0;
+$('#logo').onclick = () => { const n = Date.now(); taps = n - tapAt < 800 ? taps + 1 : 1; tapAt = n; if (taps >= 5) { taps = 0; stopCam(); setup(); } };
+
+/* Show today's event name when it is a public event. Private events are not listed,
+   but their passes still check in: the server checks every pass against today's date. */
+async function loadEvent() {
+  try {
+    const r = await api('events');
+    const today = localYmd();
+    const ev = (r.events || []).find(e => e.isToday || e.date === today);
+    $('#evLine').innerHTML = ev ? esc(ev.name) + ' <span>· ' + esc(ev.label) + '</span>' : 'Parking Check-in';
+  } catch (e) { /* keep the last name if the network blips */ }
+}
+setInterval(loadEvent, 10 * 60 * 1000);
+
+function start() { home(); loadEvent(); if (lsGet(CAM_KEY)) startCam(); }
+
+// Keep the screen on
+async function wake() { try { if (navigator.wakeLock) await navigator.wakeLock.request('screen'); } catch (e) {} }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wake(); });
+wake();
+
+if (lsGet(PIN_KEY)) start(); else { setup(); loadEvent(); }
+</script>
+</body>
+</html>
